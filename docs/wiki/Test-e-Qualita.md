@@ -30,10 +30,10 @@ Testo completo: `Specs.md` §0.1 e [`docs/architecture/INVARIANTS.md`](https://g
 | P9 | 🚀 CI/CD | ogni principio controllabile ha un gate; mai `--no-verify` |
 | P10 | 🤖 Subagenti | deleghe parallele con brief autosufficienti, risultati verificati |
 | P11 | 🏷️ Icone dei capitoli | ogni titolo `##` inizia con un'emoji della mappa canonica in `CLAUDE.md` |
-| P12 | ✅ File di tracciamento | `TODO.md`, `SECURITY.md`, `CHANGELOG.md` come checklist con riferimenti |
+| P12 | ✅ File di tracciamento | `TODO.md`, `SECURITY.md`, `CHANGELOG.md` come checklist con riferimenti; `STATUS.md` con barre di avanzamento ricontabili |
 | P13 | 🏗️ Architettura | progettare prima di implementare; pattern e OOP solo dove semplificano |
 | P14 | 🪝 Pre-commit | Biome, typecheck e test correlati a ogni commit; mai aggirati |
-| P15 | 🧩 Plugin e skill | Superpowers, Impeccable (se installato) ed everything-evenhub dove servono |
+| P15 | 🧩 Plugin e skill | Superpowers, Impeccable (se installato) ed everything-evenhub dove servono; per le superfici web Motion, Anime.js, Bklit UI e KokonutUI (questi due solo come riferimento: sono React) e la skill `unslop` |
 
 ## 🧪 Comandi
 

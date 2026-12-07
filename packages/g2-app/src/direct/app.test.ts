@@ -1,6 +1,11 @@
 import type { EvenAppBridge, EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import { OsEventTypeList } from '@evenrealities/even_hub_sdk';
-import { buildPairingUrl, deriveCodePairing } from '@evf/shared-protocol';
+import {
+  buildPairingUrl,
+  buildTailnetUrl,
+  deriveCodePairing,
+  deriveTailnetPairing,
+} from '@evf/shared-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { phoneStrings } from '../phone/i18n.js';
 import { MemoryStorage, settle } from './__fixtures__/direct-fixtures.js';
@@ -32,6 +37,48 @@ function environment(url: string, bridge: EvenAppBridge | null) {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('browser view (ADR-0021)', () => {
+  it("a tailnet link opened with ?view=1 pairs in the view's own room, and keeps ?view=1 in the URL", async () => {
+    const hub = 'ws://127.0.0.1:8787';
+    const env = environment(`${APP}?view=1#relay=${hub}&user=Luca`, null);
+    const app = await startApp(env);
+    const view = await deriveTailnetPairing({ relay: hub, user: 'Luca', view: true });
+    expect(env.openRelay.mock.calls[0]?.slice(0, 2)).toEqual([hub, view.room]);
+    expect(env.history.replaceState).toHaveBeenCalledWith(
+      null,
+      '',
+      '/EvenFoundryVTT/app/index.html?view=1',
+    );
+    app.stop();
+  });
+
+  it('without the Even App bridge the HUD runs on the browser view; stop() unmounts it', async () => {
+    const env = environment(APP, null);
+    const display = { bridge: {} as EvenAppBridge, unmount: vi.fn() };
+    const browserView = vi.fn(async () => display);
+    const app = await startApp({ ...env, browserView });
+    expect(env.startHud).toHaveBeenCalledWith(display.bridge, app.store, app.session);
+    const stopHud = env.startHud.mock.results[0]?.value as ReturnType<typeof vi.fn>;
+    app.stop();
+    expect(stopHud).toHaveBeenCalledTimes(1);
+    expect(display.unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it('inside the Even App the browser view is never mounted', async () => {
+    const bridge = {
+      onEvenHubEvent: vi.fn(() => vi.fn()),
+      getLocalStorage: vi.fn(async () => ''),
+      setLocalStorage: vi.fn(async () => true),
+    } as unknown as EvenAppBridge;
+    const env = environment(APP, bridge);
+    const browserView = vi.fn();
+    const app = await startApp({ ...env, browserView });
+    expect(browserView).not.toHaveBeenCalled();
+    expect(env.startHud).toHaveBeenCalledWith(bridge, app.store, app.session);
+    app.stop();
+  });
 });
 
 describe('foregroundTransition', () => {
@@ -140,6 +187,52 @@ describe('startApp', () => {
     );
     expect(legacy.root.querySelector('[data-field="boot"]')?.textContent).toContain('link legacy');
     old.stop();
+  });
+
+  it('tailnet link (ADR-0020 Amd 1): hub + user pair at once, confirmed, and again on every open', async () => {
+    const link = { relay: 'wss://evf-hub.tail1234.ts.net', user: 'Lorenzo' };
+    const pairing = await deriveTailnetPairing(link);
+    const env = environment(buildTailnetUrl(APP, link), null);
+    const app = await startApp(env);
+    await settle();
+    // Stripped from the address bar, stored without `from` / `pendingSince`: nothing to
+    // answer, nothing to expire.
+    expect(env.history.replaceState).toHaveBeenCalledWith(
+      null,
+      '',
+      '/EvenFoundryVTT/app/index.html',
+    );
+    expect(JSON.parse(env.storage.data.get(CREDENTIALS_STORAGE_KEY) ?? '')).toEqual({
+      ...pairing,
+      relay: link.relay,
+    });
+    expect(env.openRelay).toHaveBeenCalledWith(link.relay, pairing.room);
+    expect(app.session.info().boot.link).toBe('code');
+    app.stop();
+
+    // The same link opened again (bookmark, relaunch): never «code already used».
+    const again = environment(buildTailnetUrl(APP, link), null);
+    again.storage = env.storage;
+    const reopened = await startApp(again);
+    await settle();
+    expect(reopened.session.info().boot.link).toBe('code');
+    expect(again.openRelay).toHaveBeenCalledWith(link.relay, pairing.room);
+    expect(reopened.store.get().connection.status).not.toBe('unpaired');
+    reopened.stop();
+  });
+
+  it('a user link to a relay outside the tailnet is refused: nothing stored, P03 notice', async () => {
+    const env = environment(
+      `${APP}#relay=wss://evf-relay.evf-relay.workers.dev&user=Lorenzo`,
+      null,
+    );
+    const app = await startApp(env);
+    await settle();
+    expect(app.session.info().boot.link).toBe('invalid');
+    expect(env.storage.data.has(CREDENTIALS_STORAGE_KEY)).toBe(false);
+    expect(env.openRelay).not.toHaveBeenCalled();
+    expect(env.history.replaceState).toHaveBeenCalled();
+    app.stop();
   });
 
   it('a new #c= on the already-loaded page (hashchange) pairs', async () => {

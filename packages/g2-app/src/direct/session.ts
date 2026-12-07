@@ -346,6 +346,11 @@ export class DirectSession implements AppActions {
   /** Every `hello` of the current link: the `welcome` may answer any of them. */
   private readonly helloRids = new Set<string>();
   private lastSeq = -1;
+  /**
+   * The player stopped the link («Pausa») or another instance took the pairing: a
+   * foreground event must not resume it — only «Riprendi» / «Riconnetti» or a new pairing do.
+   */
+  private held = false;
   private inbox: Promise<void> = Promise.resolve();
 
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -392,7 +397,12 @@ export class DirectSession implements AppActions {
    * connects with whatever is stored, or shows `unpaired` (S10 / P03).
    */
   async start(fragment: Credentials | null = null): Promise<void> {
-    if (fragment !== null) await this.adopt(fragment, 'link');
+    if (fragment !== null) {
+      const adopted = await this.adopt(fragment, 'link');
+      // A spent link arriving on the open page (`hashchange`) must not tear down the
+      // healthy connection and refetch everything.
+      if (!adopted && this.link !== null) return;
+    }
     await this.connect();
   }
 
@@ -416,7 +426,7 @@ export class DirectSession implements AppActions {
     if (state === 'legacy') {
       this.record('warn', 'legacy #evf= pairing link: the Foundry module is older than v0.13.0');
     } else if (state === 'invalid') {
-      this.record('warn', 'pairing link without a valid 16-char code');
+      this.record('warn', 'pairing link without a valid code or tailnet relay + user');
     } else {
       this.emitInfo();
     }
@@ -433,6 +443,7 @@ export class DirectSession implements AppActions {
 
   /** {@inheritDoc AppActions.reconnect} — resets backoff and connects now. */
   reconnect(): void {
+    this.held = false;
     this.attempt = 0;
     void this.connect();
   }
@@ -440,6 +451,7 @@ export class DirectSession implements AppActions {
   /** Stops the connection without forgetting credentials (P02 "Disconnetti"). */
   disconnect(): void {
     if (!this.isPaired()) return;
+    this.held = true;
     this.close();
     this.setConnection({ status: 'offline', ...identityOf(this.store.get().connection) });
   }
@@ -457,7 +469,7 @@ export class DirectSession implements AppActions {
    * `background`), enter reconnects immediately.
    */
   onForeground(enter: boolean): void {
-    if (!this.isPaired()) return;
+    if (!this.isPaired() || this.held) return;
     if (enter) {
       if (this.store.get().connection.status !== 'online') this.reconnect();
       return;
@@ -838,6 +850,7 @@ export class DirectSession implements AppActions {
       'error',
       'replaced: another instance of the app took this pairing (relay close 4000) — Reconnect takes it back',
     );
+    this.held = true;
     this.close();
     this.setConnection({
       ...identityOf(this.store.get().connection),
@@ -899,8 +912,11 @@ export class DirectSession implements AppActions {
   private async dropPendingCode(why: 'expired' | 'cancelled'): Promise<void> {
     const credentials = this.deps.credentials;
     const pending = await credentials.load();
-    this.close();
     this.codePending = false;
+    // Nothing is pending any more — the code was answered and rotated meanwhile, or this is
+    // a second tap on «Annulla»: the stored pairing is a confirmed one and must survive.
+    if (pending?.pendingSince === undefined) return;
+    this.close();
     if (pending?.from !== undefined) await credentials.markSpent(pending.from);
     if (pending?.fallback !== undefined) {
       this.record(
@@ -1019,6 +1035,9 @@ export class DirectSession implements AppActions {
     epoch: number,
   ): Promise<void> {
     if (!this.helloRids.has(msg.rid)) return;
+    // The projector numbers deltas per channel and starts again from 1 when its tab reloads
+    // (this link survives that): every answered `hello` starts a new sequence.
+    this.lastSeq = -1;
     if (this.welcomed) {
       // The answer to a `hello` said again on `peer-up`: the projector's push follows it.
       this.helloRids.delete(msg.rid);
@@ -1090,6 +1109,12 @@ export class DirectSession implements AppActions {
   }
 
   private onDelta(seq: number, topic: string, data: unknown): void {
+    if (this.lastSeq >= 0 && seq <= this.lastSeq) {
+      // A frame delivered twice or late (the envelope's 120 s window allows a replay): an
+      // old reaction prompt or stale hit points must not come back.
+      this.record('warn', `stale delta ${seq} (last ${this.lastSeq}) dropped`);
+      return;
+    }
     if (this.lastSeq >= 0 && seq > this.lastSeq + 1) {
       this.record('warn', `delta gap ${this.lastSeq}→${seq}: resync`);
       for (const t of SNAPSHOT_TOPICS) this.scheduleRefresh(t);
@@ -1230,6 +1255,7 @@ export class DirectSession implements AppActions {
 
   private clearData(connection: ConnectionState): void {
     this.key = null;
+    this.assets.clear();
     this.store.update({
       connection,
       character: null,
@@ -1238,6 +1264,7 @@ export class DirectSession implements AppActions {
       log: null,
       reaction: null,
       lastResult: null,
+      rollRequest: null,
       ...NO_TURN_STATE,
     });
   }

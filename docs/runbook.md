@@ -208,6 +208,37 @@ the Even Hub build whitelists only the default relay. An `https://` Foundry page
 
 ---
 
+### Tailnet hub: a link instead of the QR (ADR-0020 Amendment 1)
+
+For a table whose phones and laptops are all on one Tailscale network. Not verified on hardware
+yet (TODO.md › Tailnet link): the Serve docs do not mention WebSocket.
+
+```bash
+pnpm --filter @evf/relay dev        # the relay on http://127.0.0.1:8787 (home server / NAS)
+tailscale serve --bg 8787           # → https://<machine>.<tailnet>.ts.net (Tailscale's certificate)
+```
+
+1. In the module settings of your browser set **Relay (advanced)** to
+   `wss://<machine>.<tailnet>.ts.net` (an `https://` address is accepted too).
+2. Open «Collega occhiali G2»: instead of a QR it shows a link ending in
+   `#relay=…&user=<your Foundry user name>`. «Copia link» and open it on the phone, in the Even
+   App (sideloaded / Pages app — the store build reaches only the public relay).
+3. The link never expires; reopen it whenever you want. Keep that Foundry tab open, as always.
+
+Anyone on the tailnet who knows a user name can open that user's link: use it only on a tailnet
+you trust ([SECURITY.md](../SECURITY.md)).
+
+### Browser view: the HUD in a browser tab (ADR-0021)
+
+To see sheet and map in a browser while the glasses show them:
+
+- **QR flow:** connect the glasses as usual, then «Nuovo QR» and click «Apri la vista occhiali
+  nel browser» instead of scanning (the link uses the code, like a scan).
+- **Tailnet link:** click «Apri la vista occhiali nel browser» — it has its own permanent link.
+- Click the view, then ↑ ↓ move, Enter presses, Esc goes back. The address keeps `?view=1`: a
+  reload reconnects by itself.
+- Without Foundry: `pnpm --filter @evf/g2-app dev`, then `http://localhost:5173/?demo=combat-my-turn&view=1`.
+
 ## 🔐 Disconnect
 
 1. In the browser that paired: **Connect G2 glasses** → **Disconnect** next to the glasses →

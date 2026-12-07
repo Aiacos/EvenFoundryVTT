@@ -13,7 +13,7 @@
  * @see docs/architecture/0019-relay-pairing-player-projector.md
  */
 
-import { DEFAULT_APP_URL, DEFAULT_RELAY_URL } from '@evf/shared-protocol';
+import { DEFAULT_APP_URL, DEFAULT_RELAY_URL, normalizeRelayUrl } from '@evf/shared-protocol';
 import { createPairG2App } from './direct/PairG2App.js';
 import type { PairingEndpoints } from './direct/pairing-flow.js';
 import { registerPairingSettings } from './direct/pairing-store.js';
@@ -50,11 +50,15 @@ const ENDPOINT_SETTINGS: Record<keyof PairingEndpoints, string> = {
   relayUrl: RELAY_URL_SETTING,
 };
 
-/** Current app page + relay (module settings, defaults = production). */
+/**
+ * Current app page + relay (module settings, defaults = production). The relay is read in
+ * its `ws(s)://` spelling: a pasted `https://…/` would pass the health check and then be
+ * refused by the pairing store.
+ */
 export function pairingEndpoints(): PairingEndpoints {
   return {
     appUrl: stringSetting(APP_URL_SETTING, DEFAULT_APP_URL),
-    relayUrl: stringSetting(RELAY_URL_SETTING, DEFAULT_RELAY_URL),
+    relayUrl: normalizeRelayUrl(stringSetting(RELAY_URL_SETTING, DEFAULT_RELAY_URL)),
   };
 }
 

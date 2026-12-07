@@ -114,14 +114,16 @@ export function getCombatSnapshot(viewer: CombatViewer): CombatSnapshot | null {
 
   const combatants: Combatant[] = visible.map((c) => {
     const friendly = isFriendly(c, viewer);
-    const hp = friendly ? c.actor?.system.attributes.hp : undefined;
+    // Vehicles, groups and other actor types have no `attributes`: no HP, never a throw.
+    const hp = friendly ? c.actor?.system.attributes?.hp : undefined;
 
     // Phase 5: Concentration detection via actor effects (RESEARCH §Pattern 4 assumption A2).
     // Iterate actor.effects.contents; find the first effect with flags.dnd5e.concentrating === true.
     // Defensive: c.actor may be null (unlinked combatant).
-    const concentrationEffect = c.actor?.effects.contents.find(
-      (e) => e.flags?.dnd5e?.concentrating === true,
-    );
+    // Like HP and AC, an enemy's concentration (the spell's name) stays with the GM.
+    const concentrationEffect = friendly
+      ? c.actor?.effects.contents.find((e) => e.flags?.dnd5e?.concentrating === true)
+      : undefined;
 
     const concentration =
       concentrationEffect !== undefined
@@ -150,7 +152,8 @@ export function getCombatSnapshot(viewer: CombatViewer): CombatSnapshot | null {
   return {
     combatId: combat.id,
     round: combat.round,
-    turn: combat.turn,
+    // Null until the encounter starts: the snapshot schema wants a number.
+    turn: combat.turn ?? 0,
     currentCombatantId,
     combatants,
   };

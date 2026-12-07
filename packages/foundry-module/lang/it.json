@@ -63,5 +63,16 @@
   "evf.pair.error.pair": "Impossibile creare il QR (vedi la console).",
   "evf.pair.error.clipboard": "Appunti non disponibili: copia il codice a mano.",
   "evf.pair.error.revoke": "Impossibile scollegare gli occhiali (vedi la console).",
-  "evf.pair.error.reset": "Impossibile ripristinare l'impostazione (vedi la console)."
+  "evf.pair.error.reset": "Impossibile ripristinare l'impostazione (vedi la console).",
+  "evf.pair.tailnet.qr_alt": "QR del collegamento tailnet",
+  "evf.pair.tailnet.step1": "Sul telefono, con Tailscale acceso, apri questo collegamento nell'app Even Realities: inquadra il QR oppure incolla il link nel campo «Codice»",
+  "evf.pair.tailnet.link_label": "Collegamento tailnet di",
+  "evf.pair.tailnet.copy_link": "Copia collegamento",
+  "evf.pair.tailnet.link_copied": "Collegamento copiato.",
+  "evf.pair.tailnet.error_clipboard": "Appunti non disponibili: copia il collegamento a mano.",
+  "evf.pair.tailnet.permanent": "Nessun codice e nessuna scadenza: lo stesso collegamento funziona ogni volta. Chi è nella tailnet e conosce il tuo nome utente può collegarsi come te.",
+  "evf.pair.failed": "Non sono riuscito a creare il collegamento. Controlla l'indirizzo del relay nelle impostazioni del modulo, poi riprova. Relay attuale:",
+  "evf.pair.view.open": "Apri la vista occhiali nel browser",
+  "evf.pair.view.hint_qr": "Per vedere scheda e mappa anche nel browser: collega prima gli occhiali, poi «Nuovo QR» e apri questo link (usa il codice come una scansione).",
+  "evf.pair.view.hint_tailnet": "Scheda e mappa in una scheda del browser, insieme agli occhiali."
 }

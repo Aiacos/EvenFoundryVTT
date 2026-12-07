@@ -49,10 +49,22 @@ export interface AppEnvironment {
   /** Relay opener override (tests). */
   openRelay?: OpenRelay;
   /**
+   * Browser view of the HUD (ADR-0021), used when there is no Even App bridge: mounts the
+   * view and returns its display bridge. Omitted = phone page only.
+   */
+  browserView?: () => Promise<BrowserDisplay>;
+  /**
    * Subscribes to `hashchange` (the host may reuse the open page and change only the
    * fragment when a new QR is scanned); returns the unsubscribe function. Omitted = none.
    */
   hashChanges?: (listener: () => void) => () => void;
+}
+
+/** A display that stands in for the glasses in a plain browser. */
+export interface BrowserDisplay {
+  /** The bridge calls the HUD makes; never the camera or the SDK storage. */
+  bridge: Parameters<StartHud>[0];
+  unmount(): void;
 }
 
 /** Handle returned by {@link startApp}. */
@@ -188,6 +200,15 @@ export async function startApp(env: AppEnvironment): Promise<AppHandle> {
         if (transition !== null) active.onForeground(transition === 'enter');
       });
       stopHud = env.startHud(bridge, store, active);
+    } else if (env.browserView !== undefined) {
+      // No glasses here: the page shows the HUD itself. No SDK storage mirror, no camera,
+      // no foreground events — a browser tab has none of them.
+      const view = await env.browserView();
+      const stopViewHud = env.startHud(view.bridge, store, active);
+      stopHud = () => {
+        stopViewHud();
+        view.unmount();
+      };
     }
   } catch (error) {
     stopHashChanges();

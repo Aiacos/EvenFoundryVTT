@@ -1,6 +1,34 @@
 <!--
 SYNC IMPACT REPORT
 ==================
+Version change: 1.4.0 → 1.4.1 (2026-12-07)
+Bump rationale: PATCH — Spec Kit retired by the maintainer («non lo uso più»): this file moved
+from `.specify/memory/constitution.md` to `docs/architecture/CONSTITUTION.md`; `.specify/` and the
+`speckit-*` skills are removed. XIII and the workflow section now ask for an ADR plus a
+plain-Markdown plan in `specs/NNN-name/` — the rule (plan before implementing) is unchanged.
+Templates requiring updates: none exist any more. Runtime guidance updated in the same commit:
+CLAUDE.md, README.md, CONTRIBUTING.md, docs/README.md, docs/architecture/README.md,
+docs/wiki/Contribuire.md, Specs.md §10 note, TODO.md.
+
+---- previous report (1.4.0) ----
+Version change: 1.3.0 → 1.4.0 (2026-12-07)
+Bump rationale: MINOR — materially expanded guidance in two principles, from the maintainer's
+restated 15-point list (the other 13 points were already covered by 1.3.0 and are unchanged).
+Added principles: none.
+Modified principles:
+  XII.  Living Tracking Files — new root `STATUS.md`: the visual status of the project
+        (progress bars + diagrams), every bar backed by a countable source.
+  XV.   Plugins & Skills — Motion and Anime.js for motion on web surfaces, Bklit UI and
+        KokonutUI as component sources (React + Tailwind only: pattern reference until a React
+        surface exists), the `unslop` skill for UI de-slopping when installed; existing
+        components are updated/refactored rather than duplicated.
+Mapping to CLAUDE.md "Engineering Constitution": unchanged (P1–P15 ↔ I–XV).
+Templates requiring updates:
+  ✅ CLAUDE.md (P12, P15), README.md, CONTRIBUTING.md, docs/wiki/Test-e-Qualita.md,
+     scripts/check-tracking-files.mjs, .github/workflows/ci.yml — updated in the same commit.
+Follow-up TODOs: install the `unslop` plugin (maintainer, tracked in TODO.md).
+
+---- previous report (1.3.0) ----
 Version change: 1.2.0 → 1.3.0 (2026-10-31)
 Bump rationale: MINOR — three new principles and materially expanded guidance, from the
 maintainer's 15-point principle list (simplicity, architecture, research, testing, debug,
@@ -288,23 +316,31 @@ recognisable at a glance; drifting icons are a documentation-coherence (INV-3) s
 
 ### XII. Living Tracking Files
 
-The root files `TODO.md`, `SECURITY.md` and `CHANGELOG.md` MUST exist and stay current, short
-and easy to update: checkable lists (`- [ ]` / `- [x]`), one line per item, and a reference on
+The root files `TODO.md`, `SECURITY.md`, `CHANGELOG.md` and `STATUS.md` MUST exist and stay
+current, short and easy to update, each keeping its own purpose. The first three are checkable
+lists (`- [ ]` / `- [x]`), one line per item, and a reference on
 every item (spec task, ADR, issue/PR, file path or `Specs.md §`). `TODO.md` holds open work only
 (tick in the finishing commit, move to `CHANGELOG.md` when shipped); `SECURITY.md` holds supported
 versions, the private reporting path, a short threat model and a checklist of controls each
 linked to its proof, and MUST be updated by any change to auth, crypto, pairing, the relay,
 permissions or secrets; `CHANGELOG.md` is the human release index (Unreleased → `vX.Y.Z`) that
-links — never duplicates — the Changesets package changelogs and the `Specs.md` changelog. The
-format MUST be enforced in CI (`scripts/check-tracking-files.mjs`).
+links — never duplicates — the Changesets package changelogs and the `Specs.md` changelog.
+`STATUS.md` is the one-glance picture of the project: progress bars (20 cells, `█` / `░`, with
+the percentage and the `done/total` count it comes from) and diagrams for milestones, open work
+per area and quality gates. Every bar MUST be backed by something countable (ticked items,
+tasks, gates) and link to it; it is refreshed in the commit that changes the count and at every
+release, and it summarizes — never duplicates — the other three files. The
+format MUST be enforced in CI (`scripts/check-tracking-files.mjs`), including that each bar
+matches its numbers.
 
 Rationale: humans and agents resume work from these files; a stale or verbose tracker is worse
-than none, and a reference on every line makes each item verifiable.
+than none, a reference on every line makes each item verifiable, and a picture that cannot be
+recounted is decoration.
 
 ### XIII. Architecture & Design
 
-The architecture MUST be planned before implementation: substantive features go through Spec
-Kit (spec → plan → tasks) or an ADR. Design patterns are applied where they remove real
+The architecture MUST be planned before implementation: a substantive feature gets an ADR for
+the decision and a written plan (`specs/NNN-name/`: spec → plan → tasks, plain Markdown). Design patterns are applied where they remove real
 complexity (input state machine, adapters at SDK/Foundry boundaries, renderer strategies, the
 single write-path dispatcher); object-oriented code is used where encapsulated state or a
 lifecycle benefits (sessions, connections, windows) and plain functions/data elsewhere. Layers
@@ -332,7 +368,24 @@ wherever they fit the task, the Impeccable design skills for UI/UX work when tha
 installed, and the `everything-evenhub:*` skills for G2/SDK work (VI). Skills guide process;
 this constitution and the invariants win on conflict.
 
-Rationale: proven process skills make agent work repeatable and verifiable.
+Web surfaces (showcase, phone page, Foundry window — never the glasses, which cannot animate)
+use this toolkit, verified upstream 2026-12-07 (VI):
+
+- **Motion** (`motion`, motion.dev) and **Anime.js** (`animejs` 4.x, animejs.com) for motion
+  that CSS transitions cannot express; both work in plain JS. Bundled and version-pinned, never
+  loaded from a CDN; the size is stated in the PR (IV); `prefers-reduced-motion` is honoured.
+- **Bklit UI** (charts, bklit.com) and **KokonutUI** (components, kokonutui.com) as component
+  sources. Both are React + Tailwind 4 via the shadcn registry, so they are installed only on a
+  React surface; this repo has none today (React in `g2-app` is on the "do NOT use" list), so
+  until an ADR introduces one they serve as pattern references rebuilt in plain DOM/CSS.
+- The **`unslop`** skill (`heydamir/unslop`), when installed, to audit and fix generic,
+  AI-looking UI before a UI change is called done.
+
+An existing component is updated or refactored to the new pattern; a second, parallel
+implementation is forbidden (VIII).
+
+Rationale: proven process skills make agent work repeatable and verifiable; one named toolkit
+keeps every web surface in the same visual and motion language.
 
 ## Additional Constraints
 
@@ -357,8 +410,8 @@ Rationale: proven process skills make agent work repeatable and verifiable.
 
 ## Development Workflow & Quality Gates
 
-- Substantive work flows through a Spec Kit feature (`specs/NNN-*/` spec → plan → tasks) so
-  planning artifacts and execution context stay in sync; direct repo edits outside that flow
+- Substantive work flows through an ADR and a written plan (`specs/NNN-*/` spec → plan → tasks)
+  so planning artifacts and execution context stay in sync; direct repo edits outside that flow
   require explicit user authorization.
 - Each commit runs the XIV pre-commit checks automatically (Biome, typecheck, related tests);
   each PR runs `pnpm lint:ci` + `pnpm typecheck` + `pnpm test:coverage` before review;
@@ -378,7 +431,7 @@ the stricter rule and recorded as an amendment.
 Amendments MUST be made via PR, documenting the change and its rationale, with the version
 bumped per semantic versioning: MAJOR for backward-incompatible governance/principle removals
 or redefinitions, MINOR for a new principle or materially expanded guidance, PATCH for
-clarifications and wording. Dependent templates (`.specify/templates/*`) and runtime guidance
+clarifications and wording. Runtime guidance
 (`CLAUDE.md`, READMEs, runbooks) MUST be re-checked for alignment in the same amendment, and
 the Sync Impact Report at the top of this file MUST be updated.
 
@@ -386,4 +439,4 @@ Compliance is verified at review time: every PR/review MUST confirm the change h
 principles, and any deviation MUST be justified in the PR (and, if retained, issue- or
 ADR-linked). Complexity MUST be justified against the simpler rejected alternative.
 
-**Version**: 1.3.0 | **Ratified**: 2026-06-18 | **Last Amended**: 2026-10-31
+**Version**: 1.4.1 | **Ratified**: 2026-06-18 | **Last Amended**: 2026-12-07

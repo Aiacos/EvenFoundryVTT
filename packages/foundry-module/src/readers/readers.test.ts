@@ -428,6 +428,12 @@ describe('getCharacterSnapshot', () => {
     expect(result.success).toBe(true);
   });
 
+  it('regression: a character without a class yet (level 0 in dnd5e) is sent as level 1', () => {
+    const actor = makeActor({ id: 'newbie', level: 0 });
+    vi.stubGlobal('game', makeGameMock([actor]));
+    expect(getCharacterSnapshot('newbie')?.level).toBe(1);
+  });
+
   it('CR-DS-5: existing HP/AC/level fields preserved after death-field addition (regression-safe)', () => {
     const actor = makeActor({
       id: 'pc-5',
@@ -1937,6 +1943,45 @@ describe('getCombatSnapshot', () => {
       expect(getCombatSnapshot(GM_VIEW)?.currentCombatantId).toBe('lurker');
     });
 
+    it("CMB-PRIV-3 regression: an enemy's concentration (the spell name) stays with the GM", () => {
+      const caster = {
+        ...owned('lich', {}),
+        effects: { contents: [makeActiveEffect('Hold Person', true, '1 minute')] },
+      };
+      const ally = {
+        ...owned('self', { p1: OWNER }),
+        effects: { contents: [makeActiveEffect('Bless', true, '1 minute')] },
+      };
+      stub(
+        [
+          combatant('self', ally),
+          combatant('lich', caster, { token: { disposition: -1, hidden: false } }),
+        ],
+        'self',
+      );
+      const seen = Object.fromEntries(
+        (getCombatSnapshot(PLAYER)?.combatants ?? []).map((c) => [c.id, c.concentration]),
+      );
+      expect(seen).toEqual({
+        self: { spellName: 'Bless', duration: '1 minute' },
+        lich: undefined,
+      });
+      const gm = getCombatSnapshot(GM_VIEW)?.combatants.find((c) => c.id === 'lich');
+      expect(gm?.concentration?.spellName).toBe('Hold Person');
+    });
+
+    it('CMB-PRIV-4 regression: an encounter not started yet, or a combatant without attributes, still gives a snapshot', () => {
+      const cart = { ...owned('cart', { p1: OWNER }), system: {} };
+      stub([combatant('self', owned('self', { p1: OWNER })), combatant('cart', cart)], 'self');
+      (game.combat as { turn: number | null }).turn = null;
+      const snap = getCombatSnapshot(PLAYER);
+      expect(snap?.turn).toBe(0);
+      expect(snap?.combatants.find((c) => c.id === 'cart')).toMatchObject({
+        hp: null,
+        maxHp: null,
+      });
+    });
+
     it('CMB-PRIV-2 exact HP/AC only for self, friendly or owned combatants', () => {
       stub(
         [
@@ -2048,6 +2093,60 @@ describe('registerHookSubscribers', () => {
         hp: 10,
       }),
     );
+  });
+
+  it('regression: a spent spell slot or class resource reaches the glasses', () => {
+    const emitFn = vi.fn();
+    const actor = makeActor({ id: 'a1' });
+    vi.stubGlobal('game', makeGameMock([actor]));
+    registerHookSubscribers(emitFn, () => true);
+    fireHook('updateActor', actor, { system: { spells: { spell1: { value: 2 } } } });
+    fireHook('updateActor', actor, { system: { resources: { primary: { value: 0 } } } });
+    expect(emitFn).toHaveBeenCalledTimes(2);
+    expect(emitFn).toHaveBeenLastCalledWith(
+      'character.delta',
+      expect.objectContaining({ actorId: 'a1' }),
+    );
+  });
+
+  it('regression: items and effects of a projected actor push one snapshot per burst', () => {
+    vi.useFakeTimers();
+    try {
+      const emitFn = vi.fn();
+      const actor = makeActor({ id: 'a1' });
+      vi.stubGlobal('game', makeGameMock([actor]));
+      const cleanup = registerHookSubscribers(emitFn, (id) => id === 'a1');
+      const owner = { id: 'a1', documentName: 'Actor' };
+      const item = { id: 'potion', documentName: 'Item', parent: owner };
+      // A long rest: uses, quantities and effects change together.
+      fireHook('updateItem', item, { system: { uses: { spent: 1 } } });
+      fireHook('deleteItem', item);
+      fireHook('createActiveEffect', { parent: owner });
+      // An effect on an item of the actor belongs to the actor too.
+      fireHook('updateActiveEffect', { parent: item });
+      // The type name read from the class, as the API documents it.
+      fireHook('updateItem', { parent: { id: 'a1', constructor: { documentName: 'Actor' } } });
+      expect(emitFn).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(100);
+      expect(emitFn).toHaveBeenCalledTimes(1);
+      expect(emitFn).toHaveBeenCalledWith(
+        'character.delta',
+        expect.objectContaining({ actorId: 'a1' }),
+      );
+      // Not projected, a world item (no owner) or a compendium item: nothing is built.
+      fireHook('createItem', { parent: { id: 'other', documentName: 'Actor' } });
+      fireHook('createItem', { parent: null });
+      fireHook('updateItem', { parent: { id: 'pack', documentName: 'Scene' } });
+      vi.advanceTimersByTime(1_000);
+      expect(emitFn).toHaveBeenCalledTimes(1);
+      // A change pending at teardown is dropped with the hooks.
+      fireHook('updateItem', item, {});
+      cleanup();
+      vi.advanceTimersByTime(1_000);
+      expect(emitFn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('regression: updateActor builds nothing for an actor no device projects', () => {

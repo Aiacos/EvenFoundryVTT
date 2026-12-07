@@ -193,8 +193,8 @@ jobs:
         run: node scripts/check-wiki-links.mjs docs/wiki
 
       # CLAUDE.md P12 / constitution XII: TODO.md, SECURITY.md, CHANGELOG.md stay checkable,
-      # referenced lists with P11 icons.
-      - name: Tracking files (TODO / SECURITY / CHANGELOG)
+      # referenced lists with P11 icons; every STATUS.md progress bar matches its numbers.
+      - name: Tracking files (TODO / SECURITY / CHANGELOG / STATUS)
         run: node scripts/check-tracking-files.mjs
 
       # Builds the module first: dist/module.js is a generated asset referenced by

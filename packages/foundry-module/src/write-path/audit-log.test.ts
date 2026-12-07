@@ -63,6 +63,25 @@ describe('writeAuditLog', () => {
     expect(chatCreateMock).toHaveBeenCalledOnce();
   });
 
+  it('regression: device-supplied arguments never reach the chat HTML, only the flags', async () => {
+    const payload = { args: { item_id: 'x', z: '</div><img src=x onerror=alert(1)>' } };
+    await writeAuditLog({
+      tool: 'use-item',
+      payload,
+      idempotencyKey: '00000000-0000-4000-8000-000000000009',
+      actorId: 'actor1',
+      result: { success: false, error: 'invalid_input' },
+      timestamp: 1,
+      bearer_id: 'abcd1234',
+    });
+    const message = chatCreateMock.mock.calls[0]?.[0] as {
+      content: string;
+      flags: { evf: { audit: { payload: unknown } } };
+    };
+    expect(message.content).toBe('<div class="evf-audit" hidden></div>');
+    expect(message.flags.evf.audit.payload).toEqual(payload);
+  });
+
   it('passes whisper array containing only GM user IDs', async () => {
     const entry: AuditEntry = {
       tool: 'weapon-attack',

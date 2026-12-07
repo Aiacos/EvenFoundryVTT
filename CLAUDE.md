@@ -6,55 +6,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **v0.13.0 — relay pairing: the player's own Foundry tab projects, the phone never logs into Foundry** ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md) · [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md) sealed protocol · [ADR-0018](docs/architecture/0018-dnd-sheet-hud-pixel-renderer.md) HUD). The bridge era (v0.9.14 → v0.11.0, releases up to `v0.1.55`) and the Foundry-served sideload of v0.12.0 (ADR-0016 §1–4 / ADR-0017: "(G2)" users, GM enablement, ECDH custody, election — broken on Foundry ≥ 14.361, which serves module HTML as `text/plain`) are history in git and the `Specs.md` changelog. Now: the tab that shows «Collega occhiali G2» is the **projector**; it meets the glasses in a room of the **relay** (`packages/relay`, Cloudflare Worker + Durable Object, `wss://evf-relay.evf-relay.workers.dev`) with AES-GCM sealed frames. The glasses app is one bundle (`packages/g2-app/dist`) shipped as the Even Hub `.ehpk` (players), on GitHub Pages `/app/` (the page the QR opens) and via Vite in development.
 
-**Config (root):**
+**Architecture:** `docs/architecture/` — ADR-0001…0021 (index with statuses in `docs/architecture/README.md`; 0007 reserved). Current: 0011 write path · **0012 R1 gesture model (canonical, remote)** · 0016 sealed protocol + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**. Also current: 0021 browser view of the HUD (`?view=1`). Proposed: **0020 project tailnet replaces the relay** (Tailscale identity instead of QR; pending spike gates T1–T6). Superseded: 0017 (→ 0019), 0016 §1–4/§6 (→ 0019), bridge-era 0013 (raster HUD → 0018), 0014 (bearer authz → 0017), 0015 (player-view capture → 0016), 0009/0010 (→ 0018). Plus `INVARIANTS.md` (INV-1…6); design contract `docs/design/g2-sheet-ux.html` («Scheda da tavolo G2», screens S1–S12; screenshots `docs/design/img/`); `docs/design/g2-thirds-layout.md` is superseded history (its pairing mocks P01–P03 still apply).
 
-- `package.json` — pnpm workspace, `packageManager: pnpm@10.33.4`, scripts for lint/typecheck/test/changeset/release
-- `pnpm-workspace.yaml` — `packages/*` glob
-- `tsconfig.base.json` — strict + 6 flags
-- `biome.jsonc` — Biome 2.4.15 config (recommended + strict rules)
-- `vitest.config.ts` — Vitest 4 `test.projects` workspace API + v8 coverage 80%
-- `.changeset/config.json` — independent per-package semver
-- `commitlint.config.js` + `.husky/{pre-commit,commit-msg}` — Conventional Commits enforcement
-- `.nvmrc=24`, `.npmrc`, `.gitattributes`, `.editorconfig`, `.gitignore` (`dist/`, `.wrangler/` are build/dev output, never committed)
-
-**Packages:**
-
-- `packages/foundry-module/` — Foundry module `evenfoundryvtt`: dnd5e readers, write path (`dispatchTool`, ADR-0011; `Activity#use(usage, dialog, message)` with `configure:false` in the **dialog** arg; `skill-check` handler), `src/direct/` projector (relay connection per paired device, Web Lock = one tab per browser, map `asset` pictures) + «Collega occhiali G2» window (Players list right-click, `Alt+G`, settings menu; pairings in a client setting)
-- `packages/g2-app/` — glasses app (Vite 8, Even Hub SDK 0.0.16): `src/direct/` (relay client, credentials v2, sealed session), `src/hud/` (D&D-sheet layout on the 2×2 288×144 tile grid, zone renderers + tile sender, input state machine, `map-art/` pixelated scene art), `src/phone/` (phone page P02/P03: «Scansiona QR» via `captureImageFromCamera` + `jsqr`, code entry)
-- `packages/relay/` — opaque WebSocket room relay (Cloudflare Worker + one Durable Object per room, Hibernation API; `wrangler dev` / `wrangler deploy`)
-- `packages/shared-protocol/` — Zod schemas + `direct/` envelope (AES-GCM: WebCrypto, `@noble` fallback on plain-http pages — `direct/crypto.ts`), messages (v2: `rotate {room,key}`, `asset`), pairing payload v2, relay contract (`DEFAULT_RELAY_URL`, `DEFAULT_APP_URL`), map snapshot
-- `packages/shared-render/` — ASCII grid (browser-safe `./ascii-grid` subpath) + INV-1 matchers, `src/pixel/` 4-bit pixel renderer + bitmap fonts + D&D icons, per-zone golden fixtures `sheet.*.txt`
-- `packages/validation-harness/` — GO/NO-GO hardware scripts (defer-hardware pattern), `inv:all`, `validate:relay`
-- `packages/e2e/` — test-only: cross-package pairing E2E (real projector + real glasses session + the built bundle in Chromium) over a real relay; the module never imports app sources
-
-**Architecture:** `docs/architecture/` — ADR-0001…0020 (index with statuses in `docs/architecture/README.md`; 0007 reserved). Current: 0011 write path · **0012 R1 gesture model (canonical, remote)** · 0016 sealed protocol + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**. Proposed: **0020 project tailnet replaces the relay** (Tailscale identity instead of QR; pending spike gates T1–T6). Superseded: 0017 (→ 0019), 0016 §1–4/§6 (→ 0019), bridge-era 0013 (raster HUD → 0018), 0014 (bearer authz → 0017), 0015 (player-view capture → 0016), 0009/0010 (→ 0018). Plus `INVARIANTS.md` (INV-1…6); design contract `docs/design/g2-sheet-ux.html` («Scheda da tavolo G2», screens S1–S12; screenshots `docs/design/img/`); `docs/design/g2-thirds-layout.md` is superseded history (its pairing mocks P01–P03 still apply).
-
-**Documentation:**
-
-- `Specs.md` (**canonical source of truth**, v0.13.0; superseded sections carry `SUPERSEDED in v0.12.0` / `SUPERSEDED in v0.13.0` banners) — requirements, hardware constraints, APIs, data models, UI/UX mockups, roadmap, risk register
-- `README.md` — projection of `Specs.md` for GitHub readers; must stay coherent (see INV-3)
-- `PRODUCT.md` — product truth for design work (users, positioning, principles, accessibility; Impeccable `init`); read it before any UI change — it does not override `Specs.md`
-- `docs/showcase/index.html` — animated single-file showcase (GitHub Pages); `docs/index.html` redirects to it; `docs/privacy.md` = Even Hub privacy policy (→ `/privacy.html`)
-- `docs/wiki/` — project wiki (Italian, 25 pages), mirrored to the GitHub wiki by `wiki-sync.yml`; check with `node scripts/check-wiki-links.mjs docs/wiki`
-- `specs/NNN-*/` — Spec Kit features (`004-relay-pairing` = current; `003-direct-streaming` done, pairing superseded by 004; `002` superseded) · `.specify/memory/constitution.md`
-- `docs/setup-guide.md` · `docs/runbook.md` · `docs/firmware-compatibility.md` · `docs/release/{foundry-module,evenhub}.md`
-- `LICENSE` (MIT)
-
-**CI:** `.github/workflows/ci.yml` — D-1.10 gates 1–7 + Gate 8 (`activity.use(` only under `foundry-module/src/write-path`) + Gate 9 (no socketlib outside `foundry-module`) + Gate 10 (`scripts/check-relay-origin.mjs --bundle packages/g2-app/dist`: whitelist = `DEFAULT_RELAY_URL`, camera declared, no Foundry login / socket.io in the bundle) + "Relay end-to-end" (`wrangler dev` + real glasses session + `validate:relay`). Release: `release.yml` (Changesets; `scripts/release-tag.mjs` tags `vX.Y.Z` and dispatches) → `foundry-module-release.yml` (module zip **without** `g2/`, version-stamped esmodule filename, `.ehpk` attached), `evenhub-pack.yml` (`.ehpk` validation), `pages.yml` (docs + `/app/`; Pages source = GitHub Actions), `relay-deploy.yml` (`wrangler deploy`, needs `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`), `wiki-sync.yml`.
+**Documentation:** `Specs.md` is the **canonical source of truth** (v0.13.0; superseded sections carry
+`SUPERSEDED in v0.12.0` / `SUPERSEDED in v0.13.0` banners); `README.md` and `docs/showcase/index.html`
+are projections that must stay coherent (INV-3). Read `PRODUCT.md` before any UI change — it does
+not override `Specs.md`. The wiki (`docs/wiki/`, Italian) is checked with
+`node scripts/check-wiki-links.mjs docs/wiki`. CI gates live in `.github/workflows/ci.yml`
+(Gate 8: `activity.use(` only under `foundry-module/src/write-path`; Gate 9: no socketlib outside
+`foundry-module`; Gate 10: `scripts/check-relay-origin.mjs --bundle packages/g2-app/dist`).
 
 ### Build/Test/Lint Commands
 
 ```bash
-pnpm install                  # install workspace deps
-pnpm typecheck                # tsc --noEmit -p tsconfig.base.json && pnpm -r exec tsc --noEmit
-pnpm lint                     # biome check .
-pnpm lint:ci                  # biome ci . (read-only, CI-style)
-pnpm format                   # biome check --write .
-pnpm test                     # vitest --run (workspace-wide)
-pnpm test:watch               # vitest (watch)
-pnpm test:coverage            # vitest --run --coverage
-pnpm changeset                # add a changeset for the current PR
-pnpm changeset:status         # check changeset declared since origin/main
+# Root scripts (lint, typecheck, test, changeset): see package.json
 
 # Per-package (filter via pnpm)
 pnpm --filter @evf/g2-app build                  # vite → packages/g2-app/dist (.ehpk + Pages /app/)
@@ -79,7 +44,7 @@ pnpm install --frozen-lockfile && pnpm lint:ci && pnpm typecheck && pnpm test:co
 
 ## Constitution (READ FIRST, EVERY CHANGE)
 
-**Before any substantive change, read and adhere to the project constitution: `.specify/memory/constitution.md`.** Its principles are BINDING quality gates, not suggestions: I. Code Quality & Zero Dead Code · II. Test-First & Coverage Discipline (≥80%; new behavior MUST be tested, bug fixes MUST add a regression test) · III. Layout & UX Consistency (INV-1) · IV. Performance Budgets · V. Autonomous Debug & Validation · VI. Source-Verified SDK/Library Research (INV-2) · VII. Documentation Coherence (INV-3) · plus VIII repo hygiene · IX reliable CI/CD · X disciplined subagent use · XI consistent chapter icons · XII living tracking files `TODO.md` / `SECURITY.md` / `CHANGELOG.md` · XIII architecture & design · XIV pre-commit checks · XV plugins & skills (v1.3.0). When in doubt, the constitution wins; it operationalizes the four invariants below.
+**Before any substantive change, read and adhere to the project constitution: `docs/architecture/CONSTITUTION.md`.** Its principles are BINDING quality gates, not suggestions: I. Code Quality & Zero Dead Code · II. Test-First & Coverage Discipline (≥80%; new behavior MUST be tested, bug fixes MUST add a regression test) · III. Layout & UX Consistency (INV-1) · IV. Performance Budgets · V. Autonomous Debug & Validation · VI. Source-Verified SDK/Library Research (INV-2) · VII. Documentation Coherence (INV-3) · plus VIII repo hygiene · IX reliable CI/CD · X disciplined subagent use · XI consistent chapter icons · XII living tracking files `TODO.md` / `SECURITY.md` / `CHANGELOG.md` / `STATUS.md` · XIII architecture & design · XIV pre-commit checks · XV plugins & skills + web-surface toolkit (v1.4.1). When in doubt, the constitution wins; it operationalizes the four invariants below.
 
 ## Project Invariants (NON-NEGOTIABLE)
 
@@ -92,7 +57,7 @@ pnpm install --frozen-lockfile && pnpm lint:ci && pnpm typecheck && pnpm test:co
 
 ## Engineering Constitution (ALWAYS APPLY)
 
-Standing principles that bind every change — code, docs, CI, and agent workflow. They are the working form of the constitution in `.specify/memory/constitution.md` (P1≈I · P2≈II · P3≈III · P4≈IV · P5≈V · P6≈VI · P7≈VII · P8≈VIII · P9≈IX · P10≈X · P11=XI · P12=XII · P13=XIII · P14=XIV · P15=XV); both must say the same thing. They extend INV-1..4 (never override them); on conflict the invariants and `Specs.md` win. A change that violates a principle is not "done", even if tests pass.
+Standing principles that bind every change — code, docs, CI, and agent workflow. They are the working form of the constitution in `docs/architecture/CONSTITUTION.md` (P1≈I · P2≈II · P3≈III · P4≈IV · P5≈V · P6≈VI · P7≈VII · P8≈VIII · P9≈IX · P10≈X · P11=XI · P12=XII · P13=XIII · P14=XIV · P15=XV); both must say the same thing. They extend INV-1..4 (never override them); on conflict the invariants and `Specs.md` win. A change that violates a principle is not "done", even if tests pass.
 
 ### P1 · 💎 Code quality
 
@@ -153,7 +118,7 @@ Standing principles that bind every change — code, docs, CI, and agent workflo
 - Leave the repo cleaner than you found it: regularly hunt and remove dead code, unused exports and dependencies, obsolete files, scripts, fixtures, redundant implementations, stale branches/worktrees, and generated artifacts that slipped in.
 - Cleanup is a behavior-preserving change: run the full gate (`lint:ci`, `typecheck`, `test:coverage`, builds) before and after, and say what was removed and why in the commit.
 - No secrets, local paths, `.env`, build output, or scratch files committed; temp work goes to the scratchpad, not the repo.
-- Completed Spec Kit features are marked done/superseded in their `specs/NNN-*/` folder, not left to rot. Every file in the repo has an owner and a reason to exist.
+- Completed features are marked done/superseded in their `specs/NNN-*/` folder, not left to rot. Every file in the repo has an owner and a reason to exist.
 
 ### P9 · 🚀 CI/CD
 
@@ -165,7 +130,7 @@ Standing principles that bind every change — code, docs, CI, and agent workflo
 
 - Delegate to subagents for independent, parallelizable work (multi-file exploration, parallel INV-2 WebFetch rounds, focused reviews: code, silent-failure, types, tests) — launch independent agents in a single message.
 - Do small, known-location work directly; don't spawn agents for a single lookup or a one-file edit, and never delegate the same search twice.
-- Give each agent a clearly scoped task with explicit responsibilities and a self-contained brief (goal, files, constraints, expected output format) and verify its result before acting on it — subagent output is input, not truth. Use the Spec Kit commands for substantive features; keep workflows proportionate to the task.
+- Give each agent a clearly scoped task with explicit responsibilities and a self-contained brief (goal, files, constraints, expected output format) and verify its result before acting on it — subagent output is input, not truth. Keep workflows proportionate to the task.
 
 ### P11 · 🏷️ Consistent chapter icons
 
@@ -190,10 +155,11 @@ Every `##` heading in `README.md`, `docs/**/*.md`, wiki pages and the showcase u
 | Author / Credits | 👤 | Tasks / TODO | ✅ |
 | Git hooks / Pre-commit | 🪝 | Plugins / Skills | 🧩 |
 
-### P12 · ✅ Living tracking files (TODO · SECURITY · CHANGELOG)
+### P12 · ✅ Living tracking files (TODO · SECURITY · CHANGELOG · STATUS)
 
-Three root files are the project's working memory for humans and agents. Keep them short, plain
-and cheap to update — checkable lists with references, never prose essays.
+Four root files are the project's working memory for humans and agents. Keep them short, plain
+and cheap to update — checkable lists with references, never prose essays — and keep each to its
+own purpose.
 
 - **[`TODO.md`](TODO.md)** — open work only, grouped by area (`##` with the P11 icons): every item is
   `- [ ]` + a reference (spec task, ADR, issue/PR, file path or `Specs.md §`). Tick it in the commit
@@ -208,13 +174,19 @@ and cheap to update — checkable lists with references, never prose essays.
   `- [ ]` still to do before the release); the release turns it into `## 📦 vX.Y.Z — date`. It is the
   human index; per-package details stay in the Changesets `CHANGELOG.md`s and design history in the
   `Specs.md` changelog — link, don't duplicate.
+- **[`STATUS.md`](STATUS.md)** — the project at a glance: progress bars (20 cells `█`/`░` +
+  percentage + the `done/total` it comes from) and Mermaid diagrams for milestones, open work per
+  area and quality gates. Every bar is backed by something countable and links to it; refresh it
+  in the commit that changes the count and at every release. It summarizes the other three —
+  never duplicates their lines.
 - Same rules everywhere: checkboxes, one line per item (wrap with an indented continuation),
   a reference on every item, P11 icons on every `##`, updated in the same commit as the change
-  (P7). `scripts/check-tracking-files.mjs` enforces the format in CI (P9).
+  (P7). `scripts/check-tracking-files.mjs` enforces the format in CI (P9), including that
+  every `STATUS.md` bar matches its numbers.
 
 ### P13 · 🏗️ Architecture & design
 
-- Plan before implementing: substantive features go through Spec Kit (`/speckit.specify` → `plan` → `tasks`) or an ADR; a trivial fix still names the module it touches and why.
+- Plan before implementing: a substantive feature gets an ADR (the decision) and a written plan under `specs/NNN-name/` (plain Markdown: spec, plan, tasks — Superpowers `brainstorming` → `writing-plans`); a trivial fix still names the module it touches and why.
 - Apply a design pattern only where it removes real complexity (state machine for input, adapter for SDK/Foundry boundaries, strategy for renderers, single dispatcher for the write path); use classes/OOP where encapsulated state or a lifecycle benefits (sessions, connections, windows), plain functions and data elsewhere.
 - Keep the layers apart: pure logic ← adapters ← I/O. No speculative abstraction, no inheritance chains, no "framework" for one caller.
 
@@ -226,6 +198,11 @@ and cheap to update — checkable lists with references, never prose essays.
 ### P15 · 🧩 Plugins & skills
 
 - Use the **Superpowers** skills wherever they fit (brainstorming before new features, writing-plans, test-driven-development, systematic-debugging, verification-before-completion, requesting-code-review) and the **Impeccable** design skills for any UI/UX work (Foundry window, phone page, showcase, glasses HUD) when that plugin is installed; plus the `everything-evenhub:*` skills for G2/SDK work (P6).
+- Web-surface toolkit (showcase, phone page, Foundry window — never the glasses: no animations there), verified upstream 2026-12-07:
+  - **[Motion](https://motion.dev)** (`motion`) and **[Anime.js](https://animejs.com)** (`animejs` 4.x) for motion CSS cannot express — both run in plain JS. Bundled and pinned, never from a CDN; state the added size (P4); honour `prefers-reduced-motion`.
+  - **[Bklit UI](https://bklit.com)** (charts) and **[KokonutUI](https://kokonutui.com)** (components) are React + Tailwind 4 via the shadcn registry: install them only on a React surface. There is none today (see "What NOT to use"), so until an ADR adds one, use them as pattern references rebuilt in plain DOM/CSS.
+  - The **`unslop`** skill ([heydamir/unslop](https://github.com/heydamir/unslop); `claude plugin install unslop --marketplace heydamir/unslop`), when installed, audits and fixes generic AI-looking UI before a UI change is called done.
+- Update or refactor the existing component to the new pattern — never add a second implementation beside it (P8).
 - Skills guide the process; this constitution and the invariants still win on conflict.
 
 ## Pre-bump checklist (manual until CI lands)
@@ -271,15 +248,9 @@ Crucial constraints baked into the spec (do not re-litigate without upstream evi
 
 ### Even Hub canonical developer docs (INV-2 source of truth)
 
-The Even Hub developer documentation is the canonical upstream for every G2/plugin claim above. Re-verify against these before any bump (INV-2); aggregator/blog/AI-summary sources are **not** authoritative.
-
-- **Overview / execution model** — <https://hub.evenrealities.com/docs/getting-started/overview> — *"App logic runs on the phone; the glasses handle display rendering and native scroll processing."* Canonical source for: phone-WebView execution, the 5-step dev workflow, and the G2 hardware envelope (576×288 4-bit greyscale, 4-mic 16 kHz PCM, touchpad press/double-press/swipe-up/swipe-down, **no camera, no speaker**).
-- **Device APIs** — <https://hub.evenrealities.com/docs/guides/device-apis> — verbatim constraint list: *"no arbitrary pixel drawing, no audio output, no text alignment, no font control, no background colors, no per-item list styling, no programmatic scroll position, no animations, no camera (there is none), and images are greyscale only."* Audio capture: `bridge.audioControl(true|false)` → PCM 16 kHz s16le mono via `audioEvent`.
-- **Input & events** — gestures now documented in <https://hub.evenrealities.com/docs/build/device-apis> (the old `guides/input-events` redirects) and <https://hub.evenrealities.com/docs/build/contextual-menu>: press / double-press / swipe-up / swipe-down (`CLICK_EVENT(0)`, `DOUBLE_CLICK_EVENT(3)`, `SCROLL_TOP_EVENT(1)`, `SCROLL_BOTTOM_EVENT(2)`); `LONG_PRESS_EVENT(9)` + `menuObject` since SDK 0.0.14 / Even App 2.2.9, as an extra only (GEST-01 closed by design, Specs changelog v0.12.0).
-- **CLI reference** — <https://hub.evenrealities.com/docs/reference/cli> — commands are `login` / `init` / `qr` / `pack` only; **there is NO non-interactive `publish`/`submit`/`upload` command** (portal submission is manual + review-gated). `evenhub pack app.json dist -o myapp.ehpk` (`-c` runs the online package_id availability check).
-- **Packaging & App Submission** — <https://hub.evenrealities.com/docs/reference/packaging> · <https://hub.evenrealities.com/docs/reference/app-submission> — `.ehpk` manifest fields + the manual portal review/approval gate.
-- **npm packages**: `@evenrealities/even_hub_sdk` 0.0.16 (plugin SDK, used directly with its own types; `index.d.ts` identical to 0.0.15), `@evenrealities/evenhub-simulator` (local preview: `evenhub-simulator http://localhost:5173`), `@evenrealities/evenhub-cli` (init/pack used by the CD).
-- **Our runbook**: `docs/release/evenhub.md` operationalizes the above (build `packages/g2-app/dist` → `app.json` version = package version → `pack` → artifact + release asset; manual portal upload → beta group → review). The `.ehpk` is the player distribution (whitelist = relay `https://` + `wss://`, `camera`). Portal **trial uploads expire** — develop with the Foundry QR / `evenhub qr` sideload. CD: `.github/workflows/evenhub-pack.yml`.
+The list of canonical Even Hub pages (overview, device APIs, input, CLI, packaging, npm packages,
+our runbook) lives in `packages/g2-app/CLAUDE.md`, loaded when working on the glasses app. Root
+of every G2/plugin claim: <https://hub.evenrealities.com/docs/>.
 
 ## Working in this repo
 
@@ -290,11 +261,6 @@ The Even Hub developer documentation is the canonical upstream for every G2/plug
 - ASCII mockups in `Specs.md` are **load-bearing**: they're the contract for INV-1 snapshot tests. Edit them with character-precision; never let alignment slip when adding a row.
 - The user may ask you to invoke `/ultrareview` — that is user-triggered/billed and you cannot launch it yourself.
 
-## Roadmap snapshot
-
-v0.9.11 → v0.9.13 (bridge-based MVP, quick wins, sheet data) and v0.9.14 → v0.11.0 (bridge-era raster HUD substrates, bearer pairing, player-view capture; releases up to `v0.1.55`) are shipped history. **v0.12.0**: direct Foundry → G2 streaming, D&D-sheet HUD on the 2×2 tile grid, pixelated original-art map (release `v0.2.0`). **v0.13.0** (current): relay pairing (ADR-0019, Spec Kit `specs/004-relay-pairing/`): no GM, no phone login, one QR, Even Hub listable. Next: maintainer one-time setup (Cloudflare relay deploy, Pages source = Actions, Even Hub beta group), hardware UAT on G2 + R1 (`validate:relay` G1–G3, tile geometry, BLE map pacing), skill/save rolls from the glasses, and — only with a new ADR — voice/MCP as a client of the direct channel.
-
-<!-- GSD:project-start source:PROJECT.md -->
 ## Project
 
 **EvenFoundryVTT (EVF)**
@@ -322,19 +288,6 @@ Un plugin che proietta una sessione di **D&D 5e** ospitata su **FoundryVTT** dir
 
 > **v0.13.0 (2026-09-25)** — relay row added, `socket.io-client` removed ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md)). **v0.12.0 (2026-09-23)** — rewritten after [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md). The original research snapshot (GSD `.planning/research/STACK.md`, 2026-05-10, removed with `.planning/` — recoverable from git) described a Node bridge + Docker + `foundry-mcp`; those rows are collapsed into *Removed in v0.12.0* below. Authoritative pins live in the `package.json` files (exact versions, re-check with `npm view` per INV-2).
 
-### Current stack (by package)
-
-| Package | Runtime deps (pinned) | Notes |
-|---|---|---|
-| `g2-app` | `@evenrealities/even_hub_sdk` 0.0.16 · `@evenrealities/pretext` 0.1.4 · `jsqr` 1.4.0 (lazy chunk) · `upng-js` 2.1.0 · `zod` 4.4.3 · Vite 8.0.11 (dev) | Built into `packages/g2-app/dist` (the `.ehpk` + Pages `/app/`), relative `base`, no CDN assets. `app.json` version = package version, `min_sdk_version` 0.0.16, whitelist = relay (`https://` + `wss://`), `camera`. |
-| `foundry-module` | `qrcode` 1.5.4 · `zod` 4.4.3 · `@evf/shared-protocol` · `tsup` 8.5.1 (dev) | Foundry ≥ 13.347 (v14 verified), dnd5e ≥ 5.3.3, midi-qol optional (`recommends`). socketlib **not used**. |
-| `relay` | — (Workers runtime) · `wrangler` 4.140.0 · `@cloudflare/workers-types` (dev) | Cloudflare Worker + `Room` Durable Object (SQLite class, Hibernation API); free plan: 100k requests/day, outgoing WS free, incoming 20:1. |
-| `shared-protocol` | `zod` 4.4.3 · WebCrypto (AES-256-GCM, HKDF-SHA256) · `@noble/ciphers` 2.4.0 + `@noble/hashes` 2.4.0 (lazy fallback when `crypto.subtle` is missing: plain-http pages, ADR-0019 Amd 2) | Zod = single source of truth for wire shapes; `direct/` envelope/messages/pairing/map. |
-| `shared-render` | — | ASCII grid (`./ascii-grid` browser-safe subpath) + `src/pixel/` renderer + INV-1 matchers (test-only, never in the browser bundle). |
-| `validation-harness` | `zod` 4.4.3 · `upng-js` 2.1.0 · `csv-stringify` 6.5.2 · `@evf/shared-protocol` · `tsx` | GO/NO-GO scripts, `inv:all`, `validate:relay`. |
-| `e2e` | `@evf/foundry-module` · `@evf/g2-app` · `@evf/shared-protocol` (workspace) · Playwright (root dev) | Test-only: pairing E2E across module + app over `wrangler dev`; CI "Relay end-to-end". |
-| Workspace tooling | TypeScript 5.8.3 · pnpm 10.33.4 · Node 24 LTS (`.nvmrc`) · Vitest 4.1.5 + `@vitest/coverage-v8` 4.1.5 · happy-dom 20.9.0 · Biome 2.4.15 · Changesets 2.31.0 · Playwright 1.59.1 · commitlint + husky | Stay on TS 5.8.x until the ecosystem (Vitest, Biome) catches up with 6.x. |
-
 ### Removed in v0.12.0 (ADR-0016)
 
 `packages/bridge` (Fastify 5, `@fastify/{websocket,cors,rate-limit}`, `ws`, `pino`, `prom-client`, in-memory token/cache, `sharp` portrait renderer), `packages/foundry-mcp` (`@modelcontextprotocol/sdk`, stdio/Streamable HTTP), `deploy/` (Docker Compose, `node:24-alpine` images, GHCR `evf-bridge`), Deepgram voice proxy and g2-app audio capture, socketlib `executeAsGM`, standalone `g2-app-dist.zip`, bearer registry / PairModal, canvas-extractor + headless player-view capture, `image-q` / `xxhash-wasm` raster stack, LayerManager + panel substrates (`showcase`/`canvas`/`hybrid`/`glyph`), `scripts/sim.sh`. Do not reintroduce any of them without a new ADR.
@@ -354,63 +307,18 @@ Un plugin che proietta una sessione di **D&D 5e** ospitata su **FoundryVTT** dir
 | EvenAI native LLM | No developer API (§3.6) | — (voice/MCP only via a future ADR) |
 | Wildcards in `app.json` whitelist | Even Hub forbids them | Origin-complete relay URL (`https://` + `wss://`), checked by CI Gate 10 |
 
-### Version compatibility
+## Planning Workflow
 
-| A | Compatible with | Notes |
-|---|---|---|
-| `@evenrealities/even_hub_sdk` 0.0.16 | Even Realities App ≥ 2.2.10 (packer stamps `min_app_version` 2.2.10) | See `docs/firmware-compatibility.md`. |
-| `evenfoundryvtt` module | Foundry ≥ 13.347 (v14 verified) · dnd5e ≥ 5.3.3 | v12 not supported (Activity system). |
-| `wrangler` 4.140.0 | Workers runtime `compatibility_date` 2026-09-01 | Relay dev/deploy; the CI E2E runs `wrangler dev`. |
-| Vitest 4.1.5 + `@vitest/coverage-v8` 4.1.5 | match major+minor | Always co-bump. |
-<!-- GSD:stack-end -->
+No planning tool is installed: GSD (`.planning/`, removed 2026-06-18) and Spec Kit (`.specify/`
+and the `/speckit.*` commands, removed 2026-12-07) are history, recoverable from git. The
+constitution lives at `docs/architecture/CONSTITUTION.md` (v1.4.1) and binds every change.
 
-<!-- GSD:conventions-start source:CONVENTIONS.md -->
-## Conventions
-
-Conventions not yet established. Will populate as patterns emerge during development.
-<!-- GSD:conventions-end -->
-
-<!-- GSD:architecture-start source:ARCHITECTURE.md -->
-## Architecture
-
-Architecture not yet mapped. Follow existing patterns found in the codebase.
-<!-- GSD:architecture-end -->
-
-<!-- GSD:skills-start source:skills/ -->
-## Project Skills
-
-No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.github/skills/`, or `.codex/skills/` with a `SKILL.md` index file.
-<!-- GSD:skills-end -->
-
-## Planning Workflow — Spec Kit
-
-Planning has migrated from GSD to **Spec Kit**. The old GSD `.planning/` directory was removed
-on 2026-06-18 (recoverable from git history); the project constitution lives at
-`.specify/memory/constitution.md` (v1.1.0) and feature specs live under `specs/`.
-
-Workflow for substantive features:
-- `/speckit.specify` — write/refresh the feature spec (`specs/<NNN>-<slug>/spec.md`).
-- `/speckit.clarify` — resolve underspecified areas (optional).
-- `/speckit.plan` — produce the implementation plan + design artifacts.
-- `/speckit.tasks` — generate the dependency-ordered task list.
-- `/speckit.implement` — execute the tasks.
-
-The constitution's principles (code quality, test-first, INV-1 layout, performance budgets,
-autonomous debug, source-verified research, doc coherence, repo hygiene, reliable CI/CD,
-disciplined subagent use, consistent chapter icons) are the binding quality gates — `/speckit.plan` runs a Constitution
-Check against them. Trivial fixes may be made directly; keep changes atomic and tested.
+Substantive features: an ADR for the decision, then a plain-Markdown plan in
+`specs/<NNN>-<slug>/` (`spec.md`, `plan.md`, `tasks.md`), written with the Superpowers skills
+(`brainstorming` → `writing-plans`) and executed test-first. The existing `specs/001…004` folders
+are the design history of shipped features. Trivial fixes may be made directly; keep changes
+atomic and tested.
 
 <!-- GSD:profile-start -->
-## Developer Profile
-
-> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
-> This section is managed by `generate-claude-profile` -- do not edit manually.
-<!-- GSD:profile-end -->
-
-<!-- SPECKIT START -->
-Active feature: **004-relay-pairing** (v0.13.0, ADR-0019) — the player's own Foundry tab is the
-projector, the phone never logs into Foundry: opaque E2E relay (`packages/relay`, Cloudflare Worker
-+ Durable Object), one QR / 16-char code, no GM; glasses app as Even Hub `.ehpk` + GitHub Pages
-`/app/` + Vite dev. Implemented; open items = maintainer one-time setup and hardware UAT (tasks
-Phase 7). Read `specs/004-relay-pairing/plan.md` (spec, research, tasks alongside).
-<!-- SPECKIT END -->
+Active feature: **004-relay-pairing** (v0.13.0, ADR-0019) — implemented; open items = maintainer
+one-time setup and hardware UAT (`specs/004-relay-pairing/tasks.md` Phase 7, `TODO.md`).

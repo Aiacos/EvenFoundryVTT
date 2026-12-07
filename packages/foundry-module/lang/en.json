@@ -63,5 +63,16 @@
   "evf.pair.error.pair": "Could not create the QR (see the console).",
   "evf.pair.error.clipboard": "Clipboard not available: copy the code by hand.",
   "evf.pair.error.revoke": "Could not disconnect the glasses (see the console).",
-  "evf.pair.error.reset": "Could not restore the setting (see the console)."
+  "evf.pair.error.reset": "Could not restore the setting (see the console).",
+  "evf.pair.tailnet.qr_alt": "Tailnet link QR",
+  "evf.pair.tailnet.step1": "On the phone, with Tailscale on, open this link in the Even Realities app: scan the QR or paste the link into the «Code» field",
+  "evf.pair.tailnet.link_label": "Tailnet link of",
+  "evf.pair.tailnet.copy_link": "Copy link",
+  "evf.pair.tailnet.link_copied": "Link copied.",
+  "evf.pair.tailnet.error_clipboard": "Clipboard unavailable: copy the link by hand.",
+  "evf.pair.tailnet.permanent": "No code and no expiry: the same link works every time. Anyone on the tailnet who knows your user name can connect as you.",
+  "evf.pair.failed": "Could not create the link. Check the relay address in the module settings, then try again. Current relay:",
+  "evf.pair.view.open": "Open the glasses view in the browser",
+  "evf.pair.view.hint_qr": "To see sheet and map in the browser too: connect the glasses first, then «Nuovo QR» and open this link (it uses the code like a scan).",
+  "evf.pair.view.hint_tailnet": "Sheet and map in a browser tab, at the same time as the glasses."
 }

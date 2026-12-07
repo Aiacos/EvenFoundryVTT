@@ -7,6 +7,30 @@ Design history: [Specs.md changelog](Specs.md). Rules: [CLAUDE.md P12](CLAUDE.md
 
 ## 🚀 Unreleased
 
+- [x] Browser view: «Apri la vista occhiali nel browser» shows sheet, map and menus in a browser
+      tab at the same time as the glasses (keyboard ↑ ↓ Invio Esc); `?demo=…&view=1` for the demo
+      scenes — [ADR-0021](docs/architecture/0021-browser-view-of-the-hud.md), [specs/005](specs/005-browser-view/spec.md)
+- [x] Tailnet link: with a Tailscale relay address the pairing window shows a link (hub + your user
+      name) that never expires — no QR, no code — [ADR-0020 Amendment 1](docs/architecture/0020-project-tailnet-replaces-relay.md), [runbook](docs/runbook.md)
+- [x] Live chat lines reach the glasses' log (they were dropped: wrong message shape) —
+      [`projector.ts`](packages/foundry-module/src/direct/projector.ts) (PJ-23, PJ-23b)
+- [x] Spell slots, class resources, item uses and conditions update on the glasses as they change;
+      the tracker clears when the encounter ends and follows roster changes —
+      [`hook-subscribers.ts`](packages/foundry-module/src/readers/hook-subscribers.ts), [`projector.ts`](packages/foundry-module/src/direct/projector.ts) (PJ-24b)
+- [x] Glasses menus: the cursor stays on the same entry when the list changes under it; a roll
+      request is no longer lost behind a reaction prompt —
+      [`state-machine.ts`](packages/g2-app/src/hud/input/state-machine.ts)
+- [x] Phone: «Annulla» with nothing pending keeps the pairing; «Pausa» survives a phone unlock; late
+      or replayed updates are dropped — [`session.ts`](packages/g2-app/src/direct/session.ts)
+- [x] Map with many tokens no longer re-decodes its pictures on every frame (cache 64 → 192) —
+      [`image.ts`](packages/g2-app/src/hud/map-art/image.ts), [perf audit](docs/perf/glasses-audit-2026-12-07.md)
+- [x] Pairing window: a failing start shows «Riprova» once instead of looping; an `https://` relay
+      address is accepted — [`PairG2App.ts`](packages/foundry-module/src/direct/PairG2App.ts) (PA-13b)
+- [x] Audit messages carry no device-supplied text in their HTML; an enemy's concentration stays
+      with the GM; level-0 characters and not-started encounters no longer drop the snapshot —
+      [`audit-log.ts`](packages/foundry-module/src/write-path/audit-log.ts), [`combat-reader.ts`](packages/foundry-module/src/readers/combat-reader.ts)
+- [x] Constitution v1.4.1: `STATUS.md`, web-surface toolkit, Spec Kit retired —
+      [CONSTITUTION.md](docs/architecture/CONSTITUTION.md)
 - [x] Glasses reaction prompt: reaction type and seconds left in the title, only the weapon per row,
       header chip «▲ REAZIONE», a reflex ●● in the first second is ignored —
       [`state-machine.ts`](packages/g2-app/src/hud/input/state-machine.ts), [ADR-0012](docs/architecture/0012-r1-gesture-model-overscroll-exit-lifecycle.md)
@@ -55,7 +79,7 @@ Design history: [Specs.md changelog](Specs.md). Rules: [CLAUDE.md P12](CLAUDE.md
       [`session.ts`](packages/g2-app/src/direct/session.ts)
 - [x] Constitution v1.3.0: 15 principles (new P13 architecture, P14 pre-commit checks, P15 plugins &
       skills); every commit now runs Biome + typecheck + related tests —
-      [constitution](.specify/memory/constitution.md), [CLAUDE.md](CLAUDE.md), [`.husky/pre-commit`](.husky/pre-commit)
+      [constitution](docs/architecture/CONSTITUTION.md), [CLAUDE.md](CLAUDE.md), [`.husky/pre-commit`](.husky/pre-commit)
 - [x] «Scansiona QR» measured on 840 simulated phone photos of the real Foundry QR: centred-crop
       decode steps (+18 photos, none lost), camera result read leniently (the SDK dropped partial
       host answers), 120 s camera timeout, `<img>` fallback for HEIC, photo size/type in the error;

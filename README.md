@@ -128,7 +128,9 @@ Four non-negotiable invariants ([`Specs.md` §0.1](Specs.md)) — **INV-1** layo
 
 ## 📊 Status
 
-**v0.13.0 — relay pairing, the player's tab projects.** The phone no longer logs into Foundry: pairing is one QR from the player's own Foundry tab, traffic goes through an opaque end-to-end-sealed relay, and the glasses app is an Even Hub package (plus GitHub Pages and a Vite dev loop) on Even Hub SDK 0.0.16 ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md)). The HUD is the D&D-sheet layout on our pixel renderer ([ADR-0018](docs/architecture/0018-dnd-sheet-hud-pixel-renderer.md)). v0.12.0 (Foundry-served page, «(G2)» users, [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md)/[ADR-0017](docs/architecture/0017-player-owned-glasses-hybrid-projector.md)) and the bridge era (v0.9.14 → v0.11.0, releases up to `v0.1.55`) are kept in git and in the [`Specs.md`](Specs.md) changelog. Hardware and live checks follow the defer-hardware pattern: `pnpm --filter @evf/validation-harness validate:relay` (relay health, CORS, room round-trip, oversize; manual checklist for relay reachability from a Forge / self-hosted tab and for the Even Hub build). Planning uses Spec Kit — this feature is [`specs/004-relay-pairing/`](specs/004-relay-pairing/).
+Progress bars and diagrams: [`STATUS.md`](STATUS.md).
+
+**v0.13.0 — relay pairing, the player's tab projects.** The phone no longer logs into Foundry: pairing is one QR from the player's own Foundry tab, traffic goes through an opaque end-to-end-sealed relay, and the glasses app is an Even Hub package (plus GitHub Pages and a Vite dev loop) on Even Hub SDK 0.0.16 ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md)). The HUD is the D&D-sheet layout on our pixel renderer ([ADR-0018](docs/architecture/0018-dnd-sheet-hud-pixel-renderer.md)). v0.12.0 (Foundry-served page, «(G2)» users, [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md)/[ADR-0017](docs/architecture/0017-player-owned-glasses-hybrid-projector.md)) and the bridge era (v0.9.14 → v0.11.0, releases up to `v0.1.55`) are kept in git and in the [`Specs.md`](Specs.md) changelog. Hardware and live checks follow the defer-hardware pattern: `pnpm --filter @evf/validation-harness validate:relay` (relay health, CORS, room round-trip, oversize; manual checklist for relay reachability from a Forge / self-hosted tab and for the Even Hub build). The plan of this feature is [`specs/004-relay-pairing/`](specs/004-relay-pairing/).
 
 ## 🗺️ Roadmap
 
@@ -160,8 +162,8 @@ Four non-negotiable invariants ([`Specs.md` §0.1](Specs.md)) — **INV-1** layo
 - [`Specs.md`](Specs.md) — canonical specification (v0.13.0)
 - [`docs/design/g2-sheet-ux.html`](docs/design/g2-sheet-ux.html) — D&D-sheet HUD design (zones, principles, gestures, 12 screens)
 - [`docs/design/g2-thirds-layout.md`](docs/design/g2-thirds-layout.md) — superseded thirds layout (history)
-- [`docs/architecture/`](docs/architecture/) — ADRs 0001–0020 (current: 0011 write path · 0012 R1 gestures · 0016 sealed envelope + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**; 0017 superseded by 0019; **0020 project tailnet — proposed**, would replace the relay; index with statuses in [`docs/architecture/README.md`](docs/architecture/README.md))
-- [`specs/`](specs/) — Spec Kit features (`004-relay-pairing` is the current one; `003-direct-streaming` the v0.12.0 port)
+- [`docs/architecture/`](docs/architecture/) — ADRs 0001–0021 (current: 0011 write path · 0012 R1 gestures · 0016 sealed envelope + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**; 0017 superseded by 0019; **0020 project tailnet — proposed**, would replace the relay; index with statuses in [`docs/architecture/README.md`](docs/architecture/README.md))
+- [`specs/`](specs/) — feature plans (`004-relay-pairing` is the current one; `003-direct-streaming` the v0.12.0 port)
 - [`docs/privacy.md`](docs/privacy.md) — privacy policy of the FoundryVTT G2 HUD app
 - [`docs/setup-guide.md`](docs/setup-guide.md) · [`docs/runbook.md`](docs/runbook.md) · [`docs/showcase/index.html`](docs/showcase/index.html)
 

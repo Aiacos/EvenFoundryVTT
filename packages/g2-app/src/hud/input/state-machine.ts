@@ -282,7 +282,7 @@ function confirm(intent: Intent, ui: UiState, ctx: ReduceContext): ReduceResult 
       };
     case 'ignore':
       return {
-        ui: go(ui, 'root', { reactionDeadline: null, reactionSince: null }),
+        ui: go(ui, restingView(ctx.app), { reactionDeadline: null, reactionSince: null }),
         effects: [{ t: 'clearReaction' }],
       };
     case 'dismissRequest':
@@ -311,6 +311,27 @@ function back(ui: UiState): UiState {
   return go(ui, PARENT[ui.view] ?? 'root');
 }
 
+/** Where the HUD rests: the GM's pending roll request (never lost behind a prompt), else the base view. */
+function restingView(app: AppState): 'request' | 'root' {
+  return app.rollRequest ? 'request' : 'root';
+}
+
+/**
+ * The cursor after the list changed under it: still on the row the player was on (found by
+ * its intent — «Fine turno» appearing above it, or targets re-sorted by distance, must not
+ * turn the tap already on its way into another action), else clamped to the last row.
+ */
+function anchoredCursor(ui: UiState, prev: AppState, ctx: ReduceContext): number {
+  const after = buildEntries(ctx.app, ui, ctx.strings);
+  const last = Math.max(0, after.length - 1);
+  const before = buildEntries(prev, ui, ctx.strings);
+  const selected = before[Math.min(ui.cursor, before.length - 1)];
+  if (selected === undefined) return Math.min(ui.cursor, last);
+  const key = JSON.stringify(selected.intent);
+  const at = after.findIndex((entry) => JSON.stringify(entry.intent) === key);
+  return at >= 0 ? at : Math.min(ui.cursor, last);
+}
+
 function onState(ui: UiState, prev: AppState, ctx: ReduceContext): ReduceResult {
   const app = ctx.app;
   let next = ui;
@@ -326,7 +347,7 @@ function onState(ui: UiState, prev: AppState, ctx: ReduceContext): ReduceResult 
     const deadline = Math.min(app.reaction.expiresAt, ctx.now + REACTION_TIMEOUT_MS);
     next = go(next, 'reaction', { reactionDeadline: deadline, reactionSince: ctx.now });
   } else if (!app.reaction && next.view === 'reaction') {
-    next = go(next, 'root', { reactionDeadline: null, reactionSince: null });
+    next = go(next, restingView(app), { reactionDeadline: null, reactionSince: null });
   }
   if (
     app.lastResult &&
@@ -336,18 +357,22 @@ function onState(ui: UiState, prev: AppState, ctx: ReduceContext): ReduceResult 
   ) {
     next = { ...next, result: { ...next.result, payload: app.lastResult, shownAt: ctx.now } };
   }
+  if (next.view === ui.view && next.view !== 'root' && next.view !== 'result') {
+    const cursor = anchoredCursor(next, prev, ctx);
+    if (cursor !== next.cursor) next = { ...next, cursor };
+  }
   return { ui: next, effects: [] };
 }
 
 function onTick(ui: UiState, ctx: ReduceContext): ReduceResult {
   if (ui.view === 'reaction' && ui.reactionDeadline !== null && ctx.now >= ui.reactionDeadline) {
     return {
-      ui: go(ui, 'root', { reactionDeadline: null, reactionSince: null }),
+      ui: go(ui, restingView(ctx.app), { reactionDeadline: null, reactionSince: null }),
       effects: [{ t: 'clearReaction' }],
     };
   }
   if (ui.view === 'result' && ui.result && ctx.now - ui.result.shownAt >= RESULT_TIMEOUT_MS) {
-    return { ui: go(ui, 'root', { result: null }), effects: [] };
+    return { ui: go(ui, restingView(ctx.app), { result: null }), effects: [] };
   }
   return { ui, effects: [] };
 }
@@ -395,7 +420,9 @@ export function reduce(ui: UiState, input: HudInput, ctx: ReduceContext): Reduce
       };
     case 'result':
       if (input.t === 'tap') return { ui: go(ui, 'actions', { result: null }), effects: [] };
-      if (input.t === 'double') return { ui: go(ui, 'root', { result: null }), effects: [] };
+      if (input.t === 'double') {
+        return { ui: go(ui, restingView(ctx.app), { result: null }), effects: [] };
+      }
       return { ui, effects: [] };
     default: {
       const entries = buildEntries(ctx.app, ui, ctx.strings);

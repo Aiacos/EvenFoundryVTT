@@ -16,6 +16,7 @@ import {
   R1_MOVEMENT_BUDGET_TYPE,
   R1_MULTIATTACK_PROGRESS_TYPE,
   R1_REACTION_AVAILABLE_TYPE,
+  R1_ROLL_REQUEST_TYPE,
   SCENE_VIEWPORT_DELTA_TYPE,
   seal,
 } from '@evf/shared-protocol';
@@ -826,6 +827,98 @@ describe('lifecycle and user actions', () => {
     });
     expect(h.session.locale()).toBe('en');
     h.session.dispose();
+  });
+
+  it('regression: «Pausa» and a pairing taken by another instance survive foreground events', async () => {
+    const h = setup();
+    await goOnline(h);
+    h.session.disconnect();
+    h.session.onForeground(false);
+    h.session.onForeground(true);
+    await settle();
+    // Still paused: no cause rewritten to `background`, no new link.
+    expect(h.store.get().connection.cause).toBeUndefined();
+    expect(h.relay.links).toHaveLength(1);
+    h.session.reconnect();
+    await settle();
+    expect(h.relay.links).toHaveLength(2);
+    // Resumed: the lifecycle works again.
+    h.session.onForeground(false);
+    h.session.onForeground(true);
+    await settle();
+    expect(h.relay.links).toHaveLength(3);
+  });
+
+  it('regression: a replayed or late delta is dropped; an answered hello starts a new sequence', async () => {
+    const h = setup();
+    const gm = await goOnline(h);
+    const hp = () => h.store.get().character?.hp;
+    await gm.reply({
+      t: 'delta',
+      seq: 5,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 30 }),
+    });
+    await settle();
+    await gm.reply({
+      t: 'delta',
+      seq: 6,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 20 }),
+    });
+    await settle();
+    expect(hp()).toBe(20);
+    await gm.drain();
+    // The relay delivers seq 5 again: stale hit points must not come back, nothing is refetched.
+    await gm.reply({
+      t: 'delta',
+      seq: 5,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 30 }),
+    });
+    await settle();
+    expect(hp()).toBe(20);
+    expect(await gm.drain()).toEqual([]);
+    expect(h.session.info().diagnostics.at(-1)?.message).toBe('stale delta 5 (last 6) dropped');
+    // The projector's tab reloaded (its numbering restarts): peer-up → hello → welcome.
+    h.relay.last.setPeer(false);
+    h.relay.last.setPeer(true);
+    await settle();
+    const [hello] = await gm.drain();
+    await gm.reply({ ...WELCOME, rid: hello?.rid });
+    await gm.reply({
+      t: 'delta',
+      seq: 1,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 9 }),
+    });
+    await settle();
+    expect(hp()).toBe(9);
+  });
+
+  it('regression: «Annulla» with nothing pending keeps the confirmed pairing', async () => {
+    const h = setup();
+    await goOnline(h);
+    await h.session.cancelPendingCode();
+    await settle();
+    expect(await h.credentials.load()).toEqual(h.creds);
+    expect(h.store.get().connection.status).toBe('online');
+    expect(h.relay.last.closed).toBe(false);
+  });
+
+  it('regression: forgetting the pairing drops a pending roll request with the rest', async () => {
+    const h = setup();
+    const gm = await goOnline(h);
+    await gm.reply({
+      t: 'delta',
+      seq: 1,
+      topic: R1_ROLL_REQUEST_TYPE,
+      data: { messageId: 'm1', kind: 'save', ability: 'wis', dc: 15 },
+    });
+    await settle();
+    expect(h.store.get().rollRequest).not.toBeNull();
+    await h.session.forget();
+    expect(h.store.get().rollRequest).toBeNull();
   });
 
   it('a frame sent on a closed link is recorded, not thrown', async () => {

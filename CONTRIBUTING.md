@@ -24,8 +24,9 @@ pnpm install --frozen-lockfile && pnpm lint:ci && pnpm typecheck && pnpm test:co
 
 EVF uses **GitFlow + Changesets** (CLAUDE.md P9): features branch from `develop`, PRs target
 `develop`, releases go `develop` → `main` through `release.yml`. Before you start, read
-[`TODO.md`](TODO.md) (open work), and keep it, [`SECURITY.md`](SECURITY.md) and
-[`CHANGELOG.md`](CHANGELOG.md) updated in the same PR (CLAUDE.md P12).
+[`TODO.md`](TODO.md) (open work) and [`STATUS.md`](STATUS.md) (the project at a glance), and keep
+them, [`SECURITY.md`](SECURITY.md) and [`CHANGELOG.md`](CHANGELOG.md) updated in the same PR
+(CLAUDE.md P12).
 
 ```bash
 git checkout develop
@@ -113,7 +114,7 @@ CI (`.github/workflows/ci.yml`, job `quality-gates`) then runs:
 9. socketlib confinement (ADR-0016) — no socketlib outside `packages/foundry-module`
 10. g2-app build + relay-only contract (ADR-0019) — `scripts/check-relay-origin.mjs --bundle packages/g2-app/dist`
 11. Relay end-to-end — `wrangler dev` + real glasses session + real projector + the bundle in Chromium + `validate:relay`
-12. Wiki links, tracking files (`TODO.md` / `SECURITY.md` / `CHANGELOG.md`), module runtime assets,
+12. Wiki links, tracking files (`TODO.md` / `SECURITY.md` / `CHANGELOG.md` / `STATUS.md`), module runtime assets,
     Even Hub manifest (`app.json` version + icon), ShellCheck on `scripts/*.sh`, actionlint on
     `.github/workflows/`
 
@@ -126,7 +127,7 @@ All gates green = ready for merge. Squash-merge is the default (PR title becomes
 - `Specs.md` — canonical source of truth
 - `README.md` + `docs/showcase/index.html` — projections of Specs (must stay coherent — INV-3)
 - `docs/architecture/` — ADRs governing architectural choices (read these before making structural changes)
-- `specs/NNN-*/` — Spec Kit features (spec → plan → tasks); constitution in `.specify/memory/constitution.md`
+- `specs/NNN-*/` — feature plans (spec → plan → tasks, plain Markdown); constitution in `docs/architecture/CONSTITUTION.md`
 
 ## Project Invariants (NON-NEGOTIABLE)
 

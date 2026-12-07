@@ -95,6 +95,12 @@ const EN = {
   linkUsedKept: 'Code already used on this phone: the current pairing is kept.',
   repair: 'Pair again',
   bootFailed: (message: string) => `The app failed to start: ${message}`,
+  viewTitle: 'Glasses view',
+  viewKeys: 'Click the view, then: ↑ ↓ move · Enter press · Esc back',
+  viewUp: 'Swipe up',
+  viewDown: 'Swipe down',
+  viewTap: 'Press',
+  viewBack: 'Double press (back)',
 };
 
 /** String table shape (EN is canonical). */
@@ -190,6 +196,12 @@ const IT: PhoneStrings = {
   linkUsedKept: "Codice già usato su questo telefono: l'associazione attuale resta valida.",
   repair: 'Collega di nuovo',
   bootFailed: (message) => `L'app non si è avviata: ${message}`,
+  viewTitle: 'Vista occhiali',
+  viewKeys: 'Clicca la vista, poi: ↑ ↓ scorri · Invio tocco · Esc indietro',
+  viewUp: 'Scorri su',
+  viewDown: 'Scorri giù',
+  viewTap: 'Tocco',
+  viewBack: 'Doppio tocco (indietro)',
 };
 
 /** Returns the string table for a locale. */

@@ -16,14 +16,21 @@
  *    `device-features` guide recommends because WebView storage is not always reliable.
  * 3. **Code path** — the 16-char code shown under the QR (or the whole link, typed or
  *    pasted): room and key by HKDF ({@link credentialsFromLink}).
+ * 4. **Tailnet path** (ADR-0020 Amendment 1) — `#relay=<hub>&user=<name>`, from the URL,
+ *    scanned or pasted: room and key derive from hub + user, stored as a confirmed pairing
+ *    (no code to answer, nothing to rotate), so the same link works every time.
  *
  * @see docs/architecture/0019-relay-pairing-player-projector.md
  */
 import {
   DeviceKeySchema,
   deriveCodePairing,
+  deriveTailnetPairing,
+  isBrowserViewQuery,
+  isTailnetLink,
   PAIRING_CODE_KEY,
   PAIRING_RELAY_KEY,
+  PAIRING_USER_KEY,
   type PairingLink,
   RelayUrlSchema,
   RoomIdSchema,
@@ -140,8 +147,9 @@ export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'
 /**
  * What the page URL carried at boot (or on a `hashchange`):
  * - `none` — no pairing key;
- * - `code` — a valid pairing link;
- * - `invalid` — a `c` key whose value is not a 16-char code (or a bad relay);
+ * - `code` — a valid pairing link (a code, or a tailnet relay + user);
+ * - `invalid` — a `c` key whose value is not a 16-char code (or a bad relay), or a `user`
+ *   key without a tailnet relay;
  * - `legacy` — the `#evf=` QR of a module older than v0.13.0 (ADR-0016 pairing payload),
  *   which this app cannot use: the player must update EvenFoundryVTT in Foundry.
  */
@@ -151,16 +159,20 @@ export type BootLink =
   | { kind: 'invalid' }
   | { kind: 'legacy' };
 
-/** The code key (any case) in a fragment / query string. */
-const CODE_KEY = new RegExp(`(^[#?]|&)${PAIRING_CODE_KEY}=`, 'i');
+/** A pairing key — the code, or the user of a tailnet link — (any case) in a fragment / query string. */
+const CODE_KEY = new RegExp(`(^[#?]|&)(${PAIRING_CODE_KEY}|${PAIRING_USER_KEY})=`, 'i');
 /** The legacy `evf` key of the pre-ADR-0019 QR. */
 const LEGACY_KEY = /(^#|&)evf=/i;
 /** Query keys that belong to a pairing link (stripped once read). */
-const LINK_KEYS: ReadonlySet<string> = new Set([PAIRING_CODE_KEY, PAIRING_RELAY_KEY]);
+const LINK_KEYS: ReadonlySet<string> = new Set([
+  PAIRING_CODE_KEY,
+  PAIRING_RELAY_KEY,
+  PAIRING_USER_KEY,
+]);
 
 /**
  * Reads the pairing link from the page URL and strips it: `#c=<code>[&relay=…]` (the QR),
- * `?c=<code>` (fallback for a host that drops the fragment; the other query keys, such as
+ * `#relay=<hub>&user=<name>` (tailnet link), `?c=<code>` (fallback for a host that drops the fragment; the other query keys, such as
  * `debug`, are kept), or the legacy `#evf=`. Keys match case-insensitively; the fragment
  * wins over the query. A malformed link is stripped too, so it never stays in the address
  * bar.
@@ -175,7 +187,12 @@ export function consumePairingLink(
   const inQuery = CODE_KEY.test(query);
   const legacy = !inHash && LEGACY_KEY.test(fragment);
   if (!inHash && !inQuery && !legacy) return { kind: 'none' };
-  const link = legacy ? null : readPairingFragment(inHash ? fragment : query.replace(/^\?/, '#'));
+  const read = legacy ? null : readPairingFragment(inHash ? fragment : query.replace(/^\?/, '#'));
+  // A tailnet link opened as the browser view (`?view=1`, ADR-0021) has a room of its own.
+  const link =
+    read !== null && isTailnetLink(read) && isBrowserViewQuery(query)
+      ? { ...read, view: true }
+      : read;
   let search = query;
   if (inQuery) {
     const params = new URLSearchParams(query);
@@ -191,12 +208,14 @@ export function consumePairingLink(
 
 /**
  * Credentials of a pairing link (QR) or of a typed code: room + key by HKDF, `from` = the
- * derived room, plus the relay override when the link carries one.
+ * derived room, plus the relay override when the link carries one. A tailnet link has no
+ * `from`: it is not a single-use code, so it is stored confirmed and never counts as spent.
  *
  * @throws Error('invalid manual code') when the code does not normalise to 16 chars
  * @throws CryptoBackendError when no crypto backend can run on this page
  */
 export async function credentialsFromLink(link: PairingLink): Promise<Credentials> {
+  if (isTailnetLink(link)) return { ...(await deriveTailnetPairing(link)), relay: link.relay };
   const { room, key } = await deriveCodePairing(link.code);
   return { room, key, ...(link.relay !== undefined ? { relay: link.relay } : {}), from: room };
 }

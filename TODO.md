@@ -91,8 +91,59 @@ the release ships, move the line to [CHANGELOG.md](CHANGELOG.md) and delete it h
       2026-11-01 — [ADR-0020 §Decision 1/4](docs/architecture/0020-project-tailnet-replaces-relay.md)
 - [ ] Maintainer: choose the tailnet name (fixes the `evf-hub.<tailnet>.ts.net` origin in `app.json`) —
       [ADR-0020](docs/architecture/0020-project-tailnet-replaces-relay.md)
-- [ ] After GO: Spec Kit feature `specs/005-project-tailnet/` (hub service, identity rooms,
+- [ ] After GO: feature plan `specs/005-project-tailnet/` (hub service, identity rooms,
       remove QR pairing / relay deploy), INV-3 docs together — [ADR-0020](docs/architecture/0020-project-tailnet-replaces-relay.md)
+
+## 🔐 Tailnet link (ADR-0020 Amendment 1, shipped 2026-12-07)
+
+- [ ] Hardware: WebSocket through `tailscale serve` to `wrangler dev` (gate T1), phone on the
+      tailnet opens the link and reconnects after a lock — [ADR-0020 Amendment 1](docs/architecture/0020-project-tailnet-replaces-relay.md)
+- [ ] A hub that is not `wrangler dev` (plain Node port of the room relay, systemd unit) —
+      [`packages/relay`](packages/relay/README.md)
+- [ ] Show the tailnet link in `README.md` / setup guide / wiki / showcase once T1 passes on
+      hardware (today: runbook + ADR only) — [runbook](docs/runbook.md)
+
+## 🐞 Review 2026-12-07 — open findings
+
+- [ ] An `invoke` blocks the device's inbox while dnd5e waits for a template placement; pass
+      `create: { measuredTemplate: false }` after checking dnd5e — [`projector.ts`](packages/foundry-module/src/direct/projector.ts)
+- [ ] `Activity#use()` returning `undefined` (cancelled) is reported as success — verify upstream,
+      then map to a failure — [`packages/foundry-module/src/write-path`](packages/foundry-module/src/write-path)
+- [ ] Action results are routed by user id, and some tool ids are missing from `TOOL_ID_SCHEMA` —
+      [`action-result-watcher.ts`](packages/foundry-module/src/write-path/action-result-watcher.ts)
+- [ ] Reaction watcher hook and `confirm-template-placement` strict schema vs injected `actor_id` —
+      [`packages/foundry-module/src/write-path`](packages/foundry-module/src/write-path)
+- [ ] QR expiry racing a rotation in progress; «Scollega» from a tab that does not hold the Web
+      Lock; map viewers on a GM tab — [`projector.ts`](packages/foundry-module/src/direct/projector.ts)
+- [ ] Glasses app: bridge that arrives after 1.5 s is ignored; offline cause strings and tap
+      gating; a `hello` while welcomed; `settings.attach` without timeout; root scroll clamp;
+      pact-slot message — [`session.ts`](packages/g2-app/src/direct/session.ts), [`app.ts`](packages/g2-app/src/direct/app.ts)
+
+## ⚡ Performance (audit 2026-12-07)
+
+- [ ] Benchmarks under `docs/perf/` for render, PNG encode, pixelation, tile hash, sealing, and a
+      bundle-size gate in CI (P4) — [perf audit](docs/perf/glasses-audit-2026-12-07.md)
+- [ ] Coalesce text updates latest-wins and character / combat pushes per actor —
+      [perf audit P3, P10](docs/perf/glasses-audit-2026-12-07.md)
+- [ ] HP box straddles two tiles (one HP change = 2 tiles, ≈ 5.2 kB); a timed-out tile is sent
+      again unchanged — [perf audit P4, P5](docs/perf/glasses-audit-2026-12-07.md)
+- [ ] Assets re-sent on every reconnect; duplicate snapshot `get` loop; `combat.targets` refreshes
+      the map — [perf audit P6, P7](docs/perf/glasses-audit-2026-12-07.md)
+- [ ] Decode the background at ≤ 768 px; one render per delta (`lastSyncAt`); offline dim by lookup
+      table; span fills in the pixel primitives — [perf audit P8, P9, P11, P12](docs/perf/glasses-audit-2026-12-07.md)
+- [ ] Measure all of the above on a real G2 over BLE (numbers today are desktop Node) —
+      [perf audit](docs/perf/glasses-audit-2026-12-07.md)
+
+## 🧩 Plugins and web surfaces
+
+- [ ] Install the `unslop` skill (`claude plugin install unslop --marketplace heydamir/unslop`) and
+      run it on the phone page, the Foundry window and the showcase — [CLAUDE.md P15](CLAUDE.md)
+- [ ] Decide where Motion / Anime.js earn their bytes (showcase first), bundled and pinned —
+      [CLAUDE.md P15](CLAUDE.md)
+- [ ] Browser view: try a live pairing next to real glasses on one Foundry (QR flow and tailnet
+      link) — [specs/005 T008](specs/005-browser-view/tasks.md), [ADR-0021](docs/architecture/0021-browser-view-of-the-hud.md)
+- [ ] Browser view: firmware-like font for the context panel (columns are approximate today) —
+      [`phone.css`](packages/g2-app/src/phone/phone.css)
 
 ## 🗺️ Next features
 

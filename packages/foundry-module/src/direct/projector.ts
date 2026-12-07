@@ -107,6 +107,9 @@ export const SEEN_PERSIST_MS = 60_000;
  */
 const HELLO_SNAPSHOT_ORDER: readonly SnapshotTopic[] = ['character', 'map', 'combat', 'log'];
 
+/** Foundry hooks that change the roster of an encounter (added, removed, hidden, initiative). */
+const COMBATANT_HOOKS = ['createCombatant', 'updateCombatant', 'deleteCombatant'] as const;
+
 /**
  * Foundry hooks after which the map snapshot may need a refresh ({@link isMapHookRelevant}
  * drops the ones of other scenes / users; the per-device digest drops unchanged maps).
@@ -243,6 +246,10 @@ export class Projector {
       Hooks.on('createChatMessage', (message: unknown) => this.pushLogMessage(message)),
       Hooks.on('updateCombat', () => this.pushCombat(COMBAT_TURN_DELTA_TYPE)),
       Hooks.on('combatStart', () => this.pushCombat(COMBAT_STATE_DELTA_TYPE)),
+      Hooks.on('deleteCombat', () => this.pushCombat(COMBAT_STATE_DELTA_TYPE, true)),
+      ...COMBATANT_HOOKS.map((hook) =>
+        Hooks.on(hook, () => this.pushCombat(COMBAT_STATE_DELTA_TYPE)),
+      ),
     );
   }
 
@@ -250,6 +257,16 @@ export class Projector {
   stop(): void {
     for (const id of this.hookIds.splice(0)) Hooks.off(id);
     for (const id of [...this.channels.keys()]) this.close(id);
+  }
+
+  /**
+   * Serves again a pairing whose record was replaced in this browser (a tailnet link moved
+   * to another character): the open channel still holds the old actor and key.
+   */
+  reopen(deviceId: string): void {
+    this.close(deviceId);
+    this.open(deviceId);
+    this.emit();
   }
 
   /** Starts serving a pairing just saved in this browser (pairing window). */
@@ -771,7 +788,10 @@ export class Projector {
     const request = parseRollRequest(chat);
     for (const { channel, pairing } of this.welcomedDevices()) {
       if (!isMessageVisibleTo(chat, glassesViewers(pairing.actorId))) continue;
-      if (event !== null) this.fireAndForget(this.sendDelta(channel, LOG_DELTA_TYPE, event));
+      // A log delta has the shape of the log snapshot (the glasses merge its events).
+      if (event !== null) {
+        this.fireAndForget(this.sendDelta(channel, LOG_DELTA_TYPE, { events: [event] }));
+      }
       if (request !== null) {
         this.fireAndForget(this.sendDelta(channel, R1_ROLL_REQUEST_TYPE, request));
       }
@@ -779,13 +799,19 @@ export class Projector {
   }
 
   /**
-   * Pushes the combat tracker after a turn change (`combat.turn`) or a new combat
-   * (`combat.state`), built per device for its viewers (hidden combatants, enemy HP).
+   * Pushes the combat tracker after a turn change (`combat.turn`) or a change of the
+   * encounter itself (`combat.state`: started, ended, roster), built per device for its
+   * viewers (hidden combatants, enemy HP).
+   *
+   * @param ended - the encounter was deleted: "no combat" (`null`) is news too — the
+   *   glasses clear the tracker, the turn marker and the action economy on it
    */
-  private pushCombat(topic: string): void {
+  private pushCombat(topic: string, ended = false): void {
     for (const { channel, pairing } of this.welcomedDevices()) {
       const snapshot = getCombatSnapshot(combatViewer(pairing.actorId));
-      if (snapshot !== null) this.fireAndForget(this.sendDelta(channel, topic, snapshot));
+      if (snapshot !== null || ended) {
+        this.fireAndForget(this.sendDelta(channel, topic, snapshot));
+      }
     }
   }
 

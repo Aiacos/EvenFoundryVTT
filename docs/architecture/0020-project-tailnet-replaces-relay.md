@@ -120,6 +120,37 @@ review of a `*.ts.net` origin; survival of the 5-minute phone lock with the VPN 
 
 ## Confirmation
 
-Spike gates T1–T6 recorded in `docs/perf/phase-0/` by `validate:tailnet`; then a Spec Kit feature
+Spike gates T1–T6 recorded in `docs/perf/phase-0/` by `validate:tailnet`; then a feature plan
 (`specs/005-project-tailnet/`) for the implementation, with `Specs.md`, `README.md`, showcase,
 setup guide, wiki, `SECURITY.md` and `PRODUCT.md` updated together (INV-3).
+
+## Amendment 1 (2026-12-07) — tailnet link: a link and a user name, no QR
+
+**Status: implemented, additive.** The decision above (identity from `tailscale serve` headers,
+the relay retired) still waits for gates T1–T6. This amendment ships the part that needs no new
+service: the maintainer asked to "pass only the link to the server and the user to connect as".
+
+- **What:** when the module's relay setting is a tailnet address (`*.ts.net`, `100.64.0.0/10`,
+  loopback), «Collega occhiali G2» shows a **link** instead of a 5-minute QR:
+  `<app page>#relay=<wss://hub>&user=<Foundry user name>`. It never expires and is not single use.
+- **How:** room and key are derived on both sides with HKDF-SHA256 from `host` + user name
+  (`deriveTailnetPairing`, salt `evf-tailnet-v1`); both sides store the result as an already
+  confirmed pairing, so the sealed protocol, the projector and the relay code are unchanged
+  (no rotation, no expiry). The hub is the existing relay run at home (`wrangler dev`) behind
+  `tailscale serve` — see the runbook.
+- **Security:** the key is **not a secret** (anyone who knows the hub and a user name can derive
+  it); the tailnet is the boundary, as in §Decision 4. Both sides therefore refuse the link for
+  any address outside a tailnet (`isTailnetHost`, tests TN-04…TN-07) — the public relay can never
+  be used this way. Anyone on the tailnet who knows a user name can connect as that user's
+  glasses; the live ownership check still limits them to that user's characters.
+- **Limits:** the Even Hub store build whitelists only the public relay, so the link works with
+  the Pages / sideloaded app, not the `.ehpk`; one glasses connection per user and hub (a second
+  one replaces the first); WebSocket through `tailscale serve` is still gate T1 (the Serve docs
+  do not mention WebSocket, read 2026-12-07).
+- **Sources (INV-2, read 2026-12-07):** tailscale.com/kb/1015/100.x-addresses ·
+  /kb/1081/magicdns · /kb/1242/tailscale-serve · /kb/1312/serve ("only `http://127.0.0.1` is
+  supported for proxies").
+- **Code:** [`pairing.ts`](../../packages/shared-protocol/src/direct/pairing.ts),
+  [`credentials.ts`](../../packages/g2-app/src/direct/credentials.ts),
+  [`pairing-flow.ts`](../../packages/foundry-module/src/direct/pairing-flow.ts),
+  [`PairG2App.ts`](../../packages/foundry-module/src/direct/PairG2App.ts).

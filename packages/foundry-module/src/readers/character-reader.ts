@@ -804,7 +804,8 @@ export function getCharacterSnapshot(actorId: string): CharacterSnapshot | null 
     // any actor with no temporary HP.
     tempHp: hp.temp ?? 0,
     ac: ac.value,
-    level: actor.system.details.level,
+    // A character without a class yet is level 0 in dnd5e; the snapshot schema starts at 1.
+    level: Math.max(1, actor.system.details.level),
     conditions,
     exhaustion: actor.system.attributes.exhaustion,
     death,

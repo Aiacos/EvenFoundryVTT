@@ -302,6 +302,28 @@ describe('end turn (S3 «Fine turno»)', () => {
     expect(opts.map((e) => (e.intent.k === 'op' ? e.intent.op : ''))).toContain('endTurn');
   });
 
+  it('regression: «Fine turno» appearing under the cursor does not take the tap already on its way', () => {
+    const waiting = online('min', { combat: combat('goblin-b') });
+    const mine = myTurn();
+    const list = { ...initialUi(), view: 'actions' as const };
+    const last = buildEntries(waiting, list, s).length - 1;
+    // The cursor rests on the last row («Opzioni…») while waiting for the turn.
+    const before = { ...list, cursor: last };
+    const intent = buildEntries(waiting, before, s)[last]?.intent;
+    expect(endTurnIndex(mine)).toBe(last);
+    const after = reduce(
+      before,
+      { t: 'state', prev: waiting },
+      { app: mine, now: 0, strings: s },
+    ).ui;
+    expect(buildEntries(mine, after, s)[after.cursor]?.intent).toEqual(intent);
+    expect(invokes(drive(mine, [{ t: 'tap' }], after).effects)).toEqual([]);
+    // A list that got shorter: the cursor is clamped onto its last row.
+    const long = { ...list, cursor: buildEntries(mine, list, s).length - 1 };
+    const short = reduce(long, { t: 'state', prev: mine }, { app: waiting, now: 0, strings: s }).ui;
+    expect(short.cursor).toBeLessThanOrEqual(last);
+  });
+
   it('tap invokes end-turn for the paired actor and shows the result card', () => {
     const app = myTurn();
     const idx = endTurnIndex(app);
@@ -476,6 +498,29 @@ describe('GM roll request and automatic sheet page (S8)', () => {
     expect(drive(asked, [{ t: 'double' }], open).effects).toEqual([{ t: 'clearRequest' }]);
     const handled = reduce(open, { t: 'state', prev: asked }, { app: prev, now: 0, strings: s }).ui;
     expect(handled).toMatchObject({ view: 'root', sheetPage: 'abilities' });
+  });
+
+  it('regression: a request that overlapped a reaction prompt comes back when the prompt ends', () => {
+    const reaction = { kind: 'shield' as const, sourceName: 'Orco', expiresAt: 9e9 };
+    const both = { ...online(), reaction, rollRequest: request };
+    const prompt = { ...initialUi(), view: 'reaction' as const, reactionDeadline: 5000 };
+    // Ignored, timed out or withdrawn by Foundry: «Tira in Foundry» is reachable again.
+    expect(drive(both, [{ t: 'double' }], prompt, 2000).ui.view).toBe('request');
+    expect(drive(both, [{ t: 'tick' }], prompt, 5000).ui.view).toBe('request');
+    const withdrawn = { ...both, reaction: null };
+    expect(
+      reduce(prompt, { t: 'state', prev: both }, { app: withdrawn, now: 0, strings: s }).ui.view,
+    ).toBe('request');
+    // Reacted: the result card, then the request.
+    const shown = {
+      ...initialUi(),
+      view: 'result' as const,
+      result: { title: 'Scudo', shownAt: 0 },
+    };
+    expect(drive(withdrawn, [{ t: 'tick' }], shown as UiState, RESULT_TIMEOUT_MS).ui.view).toBe(
+      'request',
+    );
+    expect(drive(withdrawn, [{ t: 'double' }], shown as UiState).ui.view).toBe('request');
   });
 
   it('a pending reaction keeps priority; manual mode never switches the page', () => {

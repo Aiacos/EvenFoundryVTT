@@ -232,6 +232,22 @@ describe('Projector (ADR-0019)', () => {
     expect(projector.status('missing')).toBe('offline');
   });
 
+  it('PJ-01b reopen serves a replaced pairing record with its new key; the old link is stopped', async () => {
+    const { link, p } = await boot();
+    const key = generateDeviceKey();
+    await savePairing({ ...p, key });
+    projector.reopen('dev1');
+    expect(link.stopped).toBe(true);
+    expect(links).toHaveLength(2);
+    const next = links[1] as FakeLink;
+    next.handlers.onPeer(true);
+    await glasses(next, { t: 'hello', rid: 'r1', proto: 2, app: '1.0.0' }, key);
+    const [welcome] = await received(next, 1, key);
+    expect(welcome).toMatchObject({ t: 'welcome', rid: 'r1', actorId: 'thorin' });
+    // No rotation: a confirmed pairing keeps its room.
+    expect(next.rooms).toEqual([p.room]);
+  });
+
   it('PJ-02 first hello through a QR rotates room + key and moves to the new room', async () => {
     const code = await deriveCodePairing('7QK3-MX9P-2HRA-C4TE');
     const { link } = await boot(pairing({ ...code, expiresAt: now + 60_000 }));
@@ -730,7 +746,9 @@ describe('Projector (ADR-0019)', () => {
     const live = await received(link, out.length + 1, p.key);
     await new Promise((r) => setTimeout(r, 20));
     const deltas = (await received(link, live.length, p.key)).slice(out.length);
-    expect(deltas.map((m) => (m.data as { id: string }).id)).toEqual(['liveLuca']);
+    expect(deltas.map((m) => (m.data as { events: Array<{ id: string }> }).events[0]?.id)).toEqual([
+      'liveLuca',
+    ]);
   });
 
   it("PJ-23b a GM tab projecting the GM's own actor (no player owner) sees the GM's whispers", async () => {
@@ -749,7 +767,10 @@ describe('Projector (ADR-0019)', () => {
       whisper: ['gm1'],
     });
     const live = await received(link, out.length + 1, p.key);
-    expect(live.at(-1)).toMatchObject({ topic: LOG_DELTA_TYPE, data: { id: 'liveGm' } });
+    expect(live.at(-1)).toMatchObject({
+      topic: LOG_DELTA_TYPE,
+      data: { events: [{ id: 'liveGm' }] },
+    });
   });
 
   it('PJ-24 regression: the combat tracker is built per device, for its viewers (hidden combatants, enemy HP)', async () => {
@@ -779,6 +800,24 @@ describe('Projector (ADR-0019)', () => {
     f.fire('updateCombat', {}, { turn: 2 });
     await new Promise((r) => setTimeout(r, 20));
     expect(link.sent).toHaveLength(10);
+  });
+
+  it('PJ-24b regression: the encounter ending, and its roster changing, reach the glasses', async () => {
+    f.game.combat = {} as never;
+    getCombatSnapshot.mockReturnValue({ round: 2 } as never);
+    const { link, p } = await boot();
+    await glasses(link, { t: 'hello', rid: 'h', proto: 2, app: '1' }, p.key);
+    const before = (await received(link, 8, p.key)).length;
+    for (const hook of ['createCombatant', 'updateCombatant', 'deleteCombatant']) f.fire(hook, {});
+    const roster = (await received(link, before + 3, p.key)).slice(before);
+    expect(roster.map((m) => [m.topic, m.data])).toEqual(
+      Array.from({ length: 3 }, () => [COMBAT_STATE_DELTA_TYPE, { round: 2 }]),
+    );
+    // The GM deletes the encounter: "no combat" is sent, so the tracker clears.
+    getCombatSnapshot.mockReturnValue(null);
+    f.fire('deleteCombat', {});
+    const ended = (await received(link, before + 4, p.key)).at(-1);
+    expect(ended).toMatchObject({ t: 'delta', topic: COMBAT_STATE_DELTA_TYPE, data: null });
   });
 
   it('PJ-25 regression: a map hook re-sends the map only when it changed, and other scenes cost nothing', async () => {

@@ -167,10 +167,10 @@ jobs:
           # Stage exactly the files Foundry needs at runtime — nothing else.
           mkdir -p release-tree
           cp module.json release-tree/
-          cp -r dist release-tree/
-          cp -r lang release-tree/
-          cp -r templates release-tree/
-          cp -r styles release-tree/
+          cp -R dist release-tree/
+          cp -R lang release-tree/
+          cp -R templates release-tree/
+          cp -R styles release-tree/
           ls -R release-tree
           # Every runtime path module.json references must be in the tree.
           node ../../scripts/check-module-assets.mjs release-tree

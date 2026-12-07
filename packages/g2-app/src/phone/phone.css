@@ -290,3 +290,81 @@ details[open] > summary {
     animation-duration: 3s;
   }
 }
+
+/*
+ * Browser view of the glasses HUD (ADR-0021): the 576 × 288 screen scaled to the page.
+ * Glasses green lives only here — it is the picture of the display, not phone UI. Tiles
+ * are 4-bit greyscale PNGs: a multiply layer turns white into the display's green.
+ */
+.evf-view {
+  max-width: 1152px;
+  margin: 0 auto 24px;
+  outline-offset: 4px;
+}
+.evf-view h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.evf-view__screen {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #000;
+  border-radius: 8px;
+  isolation: isolate;
+}
+.evf-view__screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #3cfa44;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.evf-view__screen img,
+.evf-view__screen pre {
+  position: absolute;
+  margin: 0;
+}
+.evf-view__screen img {
+  image-rendering: pixelated;
+}
+/*
+ * Firmware text: 27 px lines on a 576 px screen (hud/layout.ts LINE_H). The firmware font
+ * is proportional and the HUD pads with spaces measured for it, so a proportional face
+ * without wrapping is the closest picture; columns are approximate here, exact on the G2.
+ */
+.evf-view__screen pre {
+  overflow: hidden;
+  padding: 0 1cqw;
+  color: #fff;
+  font:
+    400 2.9cqw / 4.6875cqw system-ui,
+    sans-serif;
+  white-space: pre;
+}
+.evf-view__screen pre.evf-view__framed {
+  border: 1px solid #777;
+  border-radius: 0.7cqw;
+}
+.evf-view__controls {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+.evf-view__controls button {
+  min-width: 56px;
+  min-height: 44px;
+  border: 1px solid var(--color-text-dim);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+.evf-view__keys {
+  color: var(--color-text-dim);
+  font-size: 14px;
+}

@@ -32,6 +32,11 @@ not open a public issue for security problems. Expect a first answer within a we
   AES table lookups may leak cache timings (noble README §Constant-timeness) — accepted for
   plain-http pages only. The cure53 audits covered earlier noble releases (ciphers v1.0.0, Sep 2024;
   hashes, Jan 2022), not the pinned 2.4.0.
+- Tailnet link ([ADR-0020 Amendment 1](docs/architecture/0020-project-tailnet-replaces-relay.md)):
+  room and key derive from the hub address and the Foundry user name, so they are **not secret**.
+  The tailnet is the only boundary: anyone on it who knows a user name can connect as that user's
+  glasses (and see or act on that user's characters). Use it only on a tailnet whose members you
+  trust; the public relay never accepts it.
 - Closing the pairing window does **not** cancel a shown QR / code: it stays redeemable until it
   expires (`PAIRING_TTL_MS`, 5 min) or is used. A QR that others may have seen (shared screen,
   stream, photo) must be killed with «Annulla QR» (or «Nuovo QR»).
@@ -87,3 +92,11 @@ Tick when verified; every control links its proof. Re-verify on each release.
 - [x] No secrets in the repo or bundles (`.env*`, `*.secret.json` ignored) — [`.gitignore`](.gitignore)
 - [ ] Private vulnerability reporting enabled on GitHub — [TODO.md](TODO.md)
 - [ ] Relay quota / abuse monitoring after deploy (gate G3) — [runbook](docs/runbook.md)
+- [x] Tailnet link refused off a tailnet on both sides (`*.ts.net`, `100.64.0.0/10`, loopback only) —
+      [`pairing.ts`](packages/shared-protocol/src/direct/pairing.ts) (`tailnet.test.ts` TN-04…TN-07, `app.test.ts`)
+- [x] Audit chat message has constant HTML; device-supplied invoke arguments live only in flags —
+      [`audit-log.ts`](packages/foundry-module/src/write-path/audit-log.ts) (`audit-log.test.ts`)
+- [x] An enemy's concentration (spell name) is left out of the glasses' combat tracker —
+      [`combat-reader.ts`](packages/foundry-module/src/readers/combat-reader.ts) (CMB-PRIV-3)
+- [x] Device key schema accepts exactly 32 bytes of base64url —
+      [`pairing.ts`](packages/shared-protocol/src/direct/pairing.ts) (`tailnet.test.ts`)
