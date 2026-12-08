@@ -16,10 +16,34 @@ import {
   R1_MOVEMENT_BUDGET_TYPE,
   R1_MULTIATTACK_PROGRESS_TYPE,
   R1_REACTION_AVAILABLE_TYPE,
+  R1_ROLL_REQUEST_TYPE,
   SCENE_VIEWPORT_DELTA_TYPE,
   seal,
 } from '@evf/shared-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * `seal` passthrough that can hold back the next call until released — lets a test make
+ * an earlier frame finish sealing *after* a later one (WebCrypto gives no ordering
+ * guarantee between concurrent `encrypt` calls).
+ */
+const sealGate = vi.hoisted(() => ({ holdNext: false, release: null as (() => void) | null }));
+vi.mock('@evf/shared-protocol', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@evf/shared-protocol')>();
+  return {
+    ...real,
+    seal: async (...args: Parameters<typeof real.seal>) => {
+      if (sealGate.holdNext) {
+        sealGate.holdNext = false;
+        await new Promise<void>((resolve) => {
+          sealGate.release = resolve;
+        });
+      }
+      return real.seal(...args);
+    },
+  };
+});
+
 import { createAppStore, DEFAULT_SETTINGS } from '../state/app-store.js';
 import {
   type Decoded,
@@ -181,12 +205,7 @@ describe('connect flow (relay, ADR-0019)', () => {
       steps: { paired: true },
     });
     expect(h.session.info().moduleVersion).toBe('0.3.0');
-    expect((await gm.drain()).map((m) => m.what).sort()).toEqual([
-      'character',
-      'combat',
-      'log',
-      'map',
-    ]);
+    expect((await gm.drain()).map((m) => m.what)).toEqual(['character', 'combat', 'map', 'log']);
     await gm.reply({ t: 'snapshot', what: 'character', data: makeCharacter() });
     await gm.reply({ t: 'snapshot', what: 'map', data: makeMap() });
     await settle();
@@ -488,6 +507,18 @@ describe('online behaviour', () => {
     expect(h.session.info().diagnostics.at(-1)?.message).toBe('invalid map snapshot');
   });
 
+  it('sends frames in call order even when an earlier seal finishes last (regression)', async () => {
+    const h = setup();
+    const gm = await goOnline(h);
+    sealGate.holdNext = true;
+    void h.session.invoke('weapon-attack', { itemId: 'axe' });
+    void h.session.invoke('cast-spell', {});
+    await settle();
+    sealGate.release?.();
+    await settle();
+    expect((await gm.drain()).map((m) => m.tool)).toEqual(['weapon-attack', 'cast-spell']);
+  });
+
   it('invokes tools with rid correlation and resolves results', async () => {
     const h = setup();
     const gm = await goOnline(h);
@@ -619,6 +650,40 @@ describe('online behaviour', () => {
     expect(map?.tiles).toBeUndefined();
     expect(map?.tokens[0]?.img).toBe(data);
     expect(map?.tokens[1]?.img).toBeUndefined();
+  });
+
+  it('hydrates the portrait from asset messages; relative Foundry paths are dropped (regression)', async () => {
+    const h = setup();
+    const gm = await goOnline(h);
+    const data = 'data:image/png;base64,AAAA';
+    await gm.reply({ t: 'asset', id: 'pt', data });
+    await gm.reply({
+      t: 'snapshot',
+      what: 'character',
+      data: {
+        ...makeCharacter(),
+        portrait: { url: 'evf-asset:pt' },
+        token: { url: 'worlds/w/thorin.png' },
+      },
+    });
+    await settle();
+    expect(h.store.get().character?.portrait?.url).toBe(data);
+    // A Foundry-relative path cannot load on Pages / the .ehpk: dropped → class emblem.
+    expect(h.store.get().character?.token).toBeUndefined();
+    // Deltas too; an absolute URL (older projector) is kept as is.
+    await gm.reply({
+      t: 'delta',
+      seq: 1,
+      topic: CHARACTER_DELTA_TYPE,
+      data: {
+        ...makeCharacter(),
+        portrait: { url: 'evf-asset:pt' },
+        token: { url: 'https://forge.example/t.png' },
+      },
+    });
+    await settle();
+    expect(h.store.get().character?.portrait?.url).toBe(data);
+    expect(h.store.get().character?.token?.url).toBe('https://forge.example/t.png');
   });
 
   it('keeps at most ASSETS_MAX pictures', () => {
@@ -762,6 +827,98 @@ describe('lifecycle and user actions', () => {
     });
     expect(h.session.locale()).toBe('en');
     h.session.dispose();
+  });
+
+  it('regression: «Pausa» and a pairing taken by another instance survive foreground events', async () => {
+    const h = setup();
+    await goOnline(h);
+    h.session.disconnect();
+    h.session.onForeground(false);
+    h.session.onForeground(true);
+    await settle();
+    // Still paused: no cause rewritten to `background`, no new link.
+    expect(h.store.get().connection.cause).toBeUndefined();
+    expect(h.relay.links).toHaveLength(1);
+    h.session.reconnect();
+    await settle();
+    expect(h.relay.links).toHaveLength(2);
+    // Resumed: the lifecycle works again.
+    h.session.onForeground(false);
+    h.session.onForeground(true);
+    await settle();
+    expect(h.relay.links).toHaveLength(3);
+  });
+
+  it('regression: a replayed or late delta is dropped; an answered hello starts a new sequence', async () => {
+    const h = setup();
+    const gm = await goOnline(h);
+    const hp = () => h.store.get().character?.hp;
+    await gm.reply({
+      t: 'delta',
+      seq: 5,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 30 }),
+    });
+    await settle();
+    await gm.reply({
+      t: 'delta',
+      seq: 6,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 20 }),
+    });
+    await settle();
+    expect(hp()).toBe(20);
+    await gm.drain();
+    // The relay delivers seq 5 again: stale hit points must not come back, nothing is refetched.
+    await gm.reply({
+      t: 'delta',
+      seq: 5,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 30 }),
+    });
+    await settle();
+    expect(hp()).toBe(20);
+    expect(await gm.drain()).toEqual([]);
+    expect(h.session.info().diagnostics.at(-1)?.message).toBe('stale delta 5 (last 6) dropped');
+    // The projector's tab reloaded (its numbering restarts): peer-up → hello → welcome.
+    h.relay.last.setPeer(false);
+    h.relay.last.setPeer(true);
+    await settle();
+    const [hello] = await gm.drain();
+    await gm.reply({ ...WELCOME, rid: hello?.rid });
+    await gm.reply({
+      t: 'delta',
+      seq: 1,
+      topic: CHARACTER_DELTA_TYPE,
+      data: makeCharacter({ hp: 9 }),
+    });
+    await settle();
+    expect(hp()).toBe(9);
+  });
+
+  it('regression: «Annulla» with nothing pending keeps the confirmed pairing', async () => {
+    const h = setup();
+    await goOnline(h);
+    await h.session.cancelPendingCode();
+    await settle();
+    expect(await h.credentials.load()).toEqual(h.creds);
+    expect(h.store.get().connection.status).toBe('online');
+    expect(h.relay.last.closed).toBe(false);
+  });
+
+  it('regression: forgetting the pairing drops a pending roll request with the rest', async () => {
+    const h = setup();
+    const gm = await goOnline(h);
+    await gm.reply({
+      t: 'delta',
+      seq: 1,
+      topic: R1_ROLL_REQUEST_TYPE,
+      data: { messageId: 'm1', kind: 'save', ability: 'wis', dc: 15 },
+    });
+    await settle();
+    expect(h.store.get().rollRequest).not.toBeNull();
+    await h.session.forget();
+    expect(h.store.get().rollRequest).toBeNull();
   });
 
   it('a frame sent on a closed link is recorded, not thrown', async () => {

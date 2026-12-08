@@ -39,10 +39,7 @@ export interface FoundryMock {
  * Foundry-style update merge: nested objects merge, `-=key: null` deletes `key`
  * (foundryvtt.com/api/v13 `foundry.utils.mergeObject` semantics used by `Document#update`).
  */
-export function mergeUpdate(
-  target: Record<string, unknown>,
-  changes: Record<string, unknown>,
-): void {
+function mergeUpdate(target: Record<string, unknown>, changes: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(changes)) {
     if (key.startsWith('-=')) {
       delete target[key.slice(2)];
@@ -102,6 +99,21 @@ export function makeActor(id: string, name: string, extra: Record<string, unknow
     effects: { contents: [] },
     items: { contents: [] },
     ...extra,
+  };
+  // Foundry `Document#getUserLevel` / `#testUserPermission` (v13): the per-user level wins
+  // over `default`; a GM passes every permission test.
+  const level = (user: { id: string }): number => {
+    const ownership = actor.ownership as Record<string, number>;
+    return ownership[user.id] ?? ownership.default ?? 0;
+  };
+  actor.getUserLevel = level;
+  actor.testUserPermission = (
+    user: { id: string; isGM?: boolean },
+    permission: number,
+    options: { exact?: boolean } = {},
+  ): boolean => {
+    const userLevel = user.isGM === true ? 3 : level(user);
+    return options.exact === true ? userLevel === permission : userLevel >= permission;
   };
   actor.update = vi.fn(async (changes: { ownership?: Record<string, number> }) => {
     if (changes.ownership !== undefined) {

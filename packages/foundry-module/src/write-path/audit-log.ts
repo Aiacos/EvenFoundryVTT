@@ -149,8 +149,9 @@ export async function writeAuditLog(entry: AuditEntry): Promise<void> {
         user: game.user?.id ?? '',
         whisper: gmIds,
         speaker: { alias: 'EVF Audit' },
-        // Hidden HTML wrapper — the content is not meant for display; flags carry the structured data
-        content: `<div class="evf-audit" style="display:none">${JSON.stringify(entry)}</div>`,
+        // Constant content: the entry (which holds raw, device-supplied invoke arguments)
+        // lives only in the flags, never in HTML that every GM client renders.
+        content: '<div class="evf-audit" hidden></div>',
         flags: {
           evf: {
             audit: entry,

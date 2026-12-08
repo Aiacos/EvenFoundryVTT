@@ -1,5 +1,7 @@
 # Installazione
 
+In breve: **1.** il GM installa il modulo · **2.** ogni giocatore installa l'app sul telefono · **3.** in Foundry premi **«Occhiali G2»** sotto l'elenco dei giocatori e inquadri il QR. Non c'è altro da impostare.
+
 Due cose da installare: il **modulo Foundry** (una volta, il GM) e l'**app «FoundryVTT G2 HUD»** sul telefono (ogni giocatore con gli occhiali). Non ci sono server da gestire: il relay che li unisce è gestito dal progetto ([Rete e relay](HTTPS-e-Rete), [ADR-0019](Decisioni-Architetturali)).
 
 ## 🥽 Requisiti
@@ -47,12 +49,17 @@ Dal repository:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @evf/foundry-module build          # tsup → packages/foundry-module/dist/module.js
-ln -s "$PWD/packages/foundry-module" "<FoundryData>/Data/modules/evenfoundryvtt"
+pnpm start                                       # menu: scegli cosa avviare
+EVF_FOUNDRY_MODULES="<FoundryData>/Data/modules" pnpm start --mode foundry   # modulo + app sul PC, vista nel browser
 pnpm dev:glasses                                 # app di questo checkout sulla LAN + controllo del relay
+pnpm start --mode hub                            # relay nella tua rete Tailscale (link permanente)
 ```
 
-`pnpm dev:glasses` stampa il QR dell'app di questo checkout sulla LAN: inquadralo, poi digita nell'app il codice che mostra **«Collega occhiali G2»** (Alt+G) — o passalo con `--code` e basta una scansione. **Non** cambiare «Pagina dell'app occhiali (avanzato)» in Foundry: se l'hai fatto con il wizard della v0.3.0/0.3.1, premi **«Ripristina predefinito»** nella finestra. Dettagli: [Debug e simulatore](Debug-e-Simulatore).
+- **Senza occhiali:** `pnpm start --mode foundry`, poi in Foundry *Configura impostazioni* › *EvenFoundryVTT* › **Collegamento** = **Sviluppo locale** e, dalla finestra **«Collega occhiali G2»**, **«Apri la vista occhiali nel browser»**.
+- **Con gli occhiali:** `pnpm dev:glasses` stampa il QR dell'app di questo checkout sulla LAN: inquadralo, poi digita nell'app il codice che mostra **«Collega occhiali G2»** (Alt+G) — o passalo con `--code` e basta una scansione. Lascia **Collegamento** su **Standard**.
+- **Provare una pull request senza compilare:** metti l'etichetta `preview` alla pull request; quando i workflow *Preview* e *Pages* sono verdi, installa il modulo da `https://github.com/Aiacos/EvenFoundryVTT/releases/download/preview/module.json`. Si collega da solo all'app dello stesso commit. Per tornare indietro reinstalla dall'URL normale.
+
+Dettagli: [Debug e simulatore](Debug-e-Simulatore).
 
 ## 📚 Vedi anche
 

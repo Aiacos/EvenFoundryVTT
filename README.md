@@ -17,23 +17,20 @@
 
 ## 📦 Installation
 
-There are two pieces: the **Foundry module** (for everyone at the table) and the **glasses app** (for each player with G2 glasses).
+Three steps, nothing to configure:
 
-1. **Foundry module** → *Setup* → *Add-on Modules* → *Install Module* → Manifest URL:
+1. **Module (the GM, once).** Foundry → *Setup* → *Add-on Modules* → *Install Module* → Manifest URL, then enable **EvenFoundryVTT** in the world:
 
    ```
    https://github.com/Aiacos/EvenFoundryVTT/releases/latest/download/module.json
    ```
 
-   Same URL works on **The Forge** (Bazaar → *+ Install Module from a Manifest*). Requires Foundry ≥ v13.347 (v14 verified) and dnd5e ≥ 5.3.3; `midi-qol` is optional (full attack → damage → save automation when present). Enable the module in your world — nothing else to configure: no GM enablement, no users to create.
-2. **Glasses app — FoundryVTT G2 HUD**, one bundle, three ways to load it:
-   - **Even Hub package** (players): install **FoundryVTT G2 HUD** from Even Hub — through the maintainer's **beta group** until the store listing is approved. The installed app survives the phone lock; this is the path for real play.
-   - **GitHub Pages** (developer-mode phones): the pairing QR opens `https://aiacos.github.io/EvenFoundryVTT/app/` when scanned with the Even Realities App › *Scan QR* in Developer Mode (a sideloaded page stops when the phone locks — a developer tool).
-   - **Vite dev on the LAN** (contributors): `pnpm dev:glasses` — see [Try it on the glasses](#-try-it-on-the-glasses).
+2. **App (each player, once).** On the phone, install **FoundryVTT G2 HUD** from Even Hub in the Even Realities App (through the maintainer's beta group until the store listing is approved).
+3. **Connect.** In your own Foundry press **G2 glasses** under the Players list (or **Alt+G**) and scan the QR with the app.
 
-**Requirements:** the phone never talks to your Foundry, so Foundry needs **no public HTTPS** (an `http://` LAN Foundry works: where the browser hides WebCrypto the channel uses an audited software fallback, same bytes on the wire) and there is no Forge setting to change — self-hosted and The Forge (private games too), Foundry v13 and v14. The player's Foundry tab and the glasses app must both reach the relay `wss://evf-relay.evf-relay.workers.dev`; the pairing window checks it and shows «Relay ✗» with a fix link if it is blocked.
+The same manifest URL works on **The Forge** (Bazaar → *Install Module from a Manifest*). Requires Foundry ≥ v13.347 (v14 verified) and dnd5e ≥ 5.3.3; `midi-qol` is optional. Foundry needs no public HTTPS and no GM step per player: the phone talks only to the project's relay, and the pairing window says so if your network blocks it. Full guide: [`docs/setup-guide.md`](docs/setup-guide.md) · Italian wiki: [Installazione](https://github.com/Aiacos/EvenFoundryVTT/wiki/Installazione). Developers, self-hosters and Tailscale tables: [Try it without the store](#-try-it-without-the-store).
 
-> **Upgrading from v0.2.x (ADR-0016/0017)?** Pairings made before v0.13.0 must be redone once: open **Connect G2 glasses** and scan the new QR. The old «&lt;Player&gt; (G2)» users are no longer used — the GM may delete them. The glasses app no longer ships inside the module zip.
+> **Upgrading from v0.2.x (ADR-0016/0017)?** Pairings made before v0.13.0 must be redone once: open **Connect G2 glasses** and scan the new QR. The old «&lt;Player&gt; (G2)» users are no longer used — the GM may delete them.
 >
 > **Upgrading from v0.1.x (bridge era, ≤ `v0.1.55`)?** Also remove the `evf-bridge` container / Docker Compose stack and the static G2 app host.
 
@@ -45,7 +42,7 @@ Each GitHub Release (tag `vX.Y.Z`, cut by `scripts/release-tag.mjs` → `foundry
 
 | Who | Where | What |
 |---|---|---|
-| Player | own Foundry → *Players* list → right-click **your own name** → **Connect G2 glasses** (or **Alt+G**, or *Configure Settings* → *EvenFoundryVTT*) | opening the window **is** pairing: your character is preselected (assigned, else first owned), the relay is checked, a QR + 16-character code appear at once (valid 5 min, single use) |
+| Player | own Foundry → **G2 glasses** button under the *Players* list (or **Alt+G**, or right-click your own name → **Connect G2 glasses**) | opening the window **is** pairing: your character is preselected (assigned, else first owned), the relay is checked, a QR + 16-character code appear at once (valid 5 min, single use) |
 | Player | **FoundryVTT G2 HUD** on the phone → **Scan QR** (or **Enter code**) | the glasses connect to your Foundry tab; the window switches to «Glasses connected · &lt;character&gt;» by itself |
 | GM (optional) | *Players* list → right-click **any player** → **Connect G2 glasses** | pairs glasses for a player without a device of their own; the GM's tab then projects for them |
 | Player | R1 ring / temple touchpad | tap = actions · swipe = move cursor · double-tap = back (exit at root) — see [Controls](#-controls--r1-ring--g2-touchpad) |
@@ -65,18 +62,26 @@ Four gestures drive everything (canonical model: [ADR-0012](docs/architecture/00
 
 GM roll requests switch the sheet to *Saves & Skills* and tell you to roll the physical d20; at 0 HP the sheet shows death saves.
 
-## 🧪 Try it on the glasses
+## 🧪 Try it without the store
+
+One command starts whatever a developer or tester needs ([ADR-0022](docs/architecture/0022-simple-setup.md)); without arguments it asks which:
 
 ```bash
-pnpm wizard                      # demo scenes on your LAN + QR (no Foundry needed)
-pnpm dev:glasses                 # live pairing with YOUR Foundry: app from this checkout on the LAN + relay check
-pnpm dev:glasses --local-relay   # …and the relay too (wrangler dev) — http:// Foundry only
-pnpm --filter @evf/relay dev     # the relay alone (wrangler dev)
+pnpm start                      # menu
+pnpm start --mode foundry       # this checkout with YOUR Foundry, in the browser (no glasses)
+pnpm start --mode demo          # demo scenes on the glasses, no Foundry
+pnpm dev:glasses                # real pairing on the glasses: app of this checkout on the LAN
+pnpm start --mode hub           # the relay inside your Tailscale network: a permanent link, no QR
 ```
 
-`pnpm dev:glasses` prints the QR of this checkout's app on the LAN: scan it, then type in the app the code that **Connect G2 glasses** (Alt+G) shows (or pass it with `--code` and one scan pairs). On the phone: sign in once at [hub.evenrealities.com/login](https://hub.evenrealities.com/login) (that enables Developer Mode), reopen the Even Realities App, then **Even Hub → Scan QR**. Details: [`docs/release/evenhub.md`](docs/release/evenhub.md).
+| You want to | Do this |
+|---|---|
+| See sheet and map in a browser tab | `pnpm start --mode foundry`, then in Foundry *Configure Settings* → **Connection** = **Local development** and **Alt+G** → **Open the glasses view in the browser** |
+| Try a pull request without building | add the label `preview` to it, then install the module from `https://github.com/Aiacos/EvenFoundryVTT/releases/download/preview/module.json` — it pairs with the app of the same commit by itself |
+| Use glasses without the store app | phone in Developer Mode (sign in once at [hub.evenrealities.com/login](https://hub.evenrealities.com/login)), then **Even Hub → Scan QR** on the Foundry QR; the page stops when the phone locks |
+| Play on a Tailscale network | `pnpm start --mode hub` on a machine of the tailnet, then **Connection** = **Tailscale** (the window offers it when Foundry is opened on a `*.ts.net` name) |
 
-Leave Foundry's **Glasses app page (advanced)** at its default — the LAN page has its own terminal QR. If the v0.3.0/0.3.1 wizard made you set it to a LAN address, the pairing window now flags it: press **Restore default**. The LAN page is plain `http://` (no WebCrypto); pairing works there through the crypto fallback.
+Details: [`docs/setup-guide.md`](docs/setup-guide.md#-developer-and-tester-setup) · [`docs/release/evenhub.md`](docs/release/evenhub.md) · [`docs/runbook.md`](docs/runbook.md).
 
 ## 👓 UX / UI design
 
@@ -124,11 +129,13 @@ Real simulator screenshots (all 12 screens in [`docs/design/img/`](docs/design/i
 
 ## 🛡️ Invariants & principles
 
-Four non-negotiable invariants ([`Specs.md` §0.1](Specs.md)) — **INV-1** layout integrity · **INV-2** online cross-validation · **INV-3** documentation coherence · **INV-4** code quality — plus the Engineering Constitution (P1–P11) in [`CLAUDE.md`](CLAUDE.md).
+Four non-negotiable invariants ([`Specs.md` §0.1](Specs.md)) — **INV-1** layout integrity · **INV-2** online cross-validation · **INV-3** documentation coherence · **INV-4** code quality — plus the Engineering Constitution (P1–P15) in [`CLAUDE.md`](CLAUDE.md).
 
 ## 📊 Status
 
-**v0.13.0 — relay pairing, the player's tab projects.** The phone no longer logs into Foundry: pairing is one QR from the player's own Foundry tab, traffic goes through an opaque end-to-end-sealed relay, and the glasses app is an Even Hub package (plus GitHub Pages and a Vite dev loop) on Even Hub SDK 0.0.16 ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md)). The HUD is the D&D-sheet layout on our pixel renderer ([ADR-0018](docs/architecture/0018-dnd-sheet-hud-pixel-renderer.md)). v0.12.0 (Foundry-served page, «(G2)» users, [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md)/[ADR-0017](docs/architecture/0017-player-owned-glasses-hybrid-projector.md)) and the bridge era (v0.9.14 → v0.11.0, releases up to `v0.1.55`) are kept in git and in the [`Specs.md`](Specs.md) changelog. Hardware and live checks follow the defer-hardware pattern: `pnpm --filter @evf/validation-harness validate:relay` (relay health, CORS, room round-trip, oversize; manual checklist for relay reachability from a Forge / self-hosted tab and for the Even Hub build). Planning uses Spec Kit — this feature is [`specs/004-relay-pairing/`](specs/004-relay-pairing/).
+Progress bars and diagrams: [`STATUS.md`](STATUS.md).
+
+**v0.13.0 — relay pairing, the player's tab projects.** The phone no longer logs into Foundry: pairing is one QR from the player's own Foundry tab, traffic goes through an opaque end-to-end-sealed relay, and the glasses app is an Even Hub package (plus GitHub Pages and a Vite dev loop) on Even Hub SDK 0.0.16 ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md)). The HUD is the D&D-sheet layout on our pixel renderer ([ADR-0018](docs/architecture/0018-dnd-sheet-hud-pixel-renderer.md)). v0.12.0 (Foundry-served page, «(G2)» users, [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md)/[ADR-0017](docs/architecture/0017-player-owned-glasses-hybrid-projector.md)) and the bridge era (v0.9.14 → v0.11.0, releases up to `v0.1.55`) are kept in git and in the [`Specs.md`](Specs.md) changelog. Hardware and live checks follow the defer-hardware pattern: `pnpm --filter @evf/validation-harness validate:relay` (relay health, CORS, room round-trip, oversize; manual checklist for relay reachability from a Forge / self-hosted tab and for the Even Hub build). The plan of this feature is [`specs/004-relay-pairing/`](specs/004-relay-pairing/).
 
 ## 🗺️ Roadmap
 
@@ -160,8 +167,8 @@ Four non-negotiable invariants ([`Specs.md` §0.1](Specs.md)) — **INV-1** layo
 - [`Specs.md`](Specs.md) — canonical specification (v0.13.0)
 - [`docs/design/g2-sheet-ux.html`](docs/design/g2-sheet-ux.html) — D&D-sheet HUD design (zones, principles, gestures, 12 screens)
 - [`docs/design/g2-thirds-layout.md`](docs/design/g2-thirds-layout.md) — superseded thirds layout (history)
-- [`docs/architecture/`](docs/architecture/) — ADRs 0001–0019 (current: 0011 write path · 0012 R1 gestures · 0016 sealed envelope + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**; 0017 superseded by 0019; index with statuses in [`docs/architecture/README.md`](docs/architecture/README.md))
-- [`specs/`](specs/) — Spec Kit features (`004-relay-pairing` is the current one; `003-direct-streaming` the v0.12.0 port)
+- [`docs/architecture/`](docs/architecture/) — ADRs 0001–0022 (current: 0011 write path · 0012 R1 gestures · 0016 sealed envelope + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**; 0017 superseded by 0019; **0020 project tailnet — proposed**, would replace the relay; index with statuses in [`docs/architecture/README.md`](docs/architecture/README.md))
+- [`specs/`](specs/) — feature plans (`004-relay-pairing` is the current one; `003-direct-streaming` the v0.12.0 port)
 - [`docs/privacy.md`](docs/privacy.md) — privacy policy of the FoundryVTT G2 HUD app
 - [`docs/setup-guide.md`](docs/setup-guide.md) · [`docs/runbook.md`](docs/runbook.md) · [`docs/showcase/index.html`](docs/showcase/index.html)
 

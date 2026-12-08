@@ -18,7 +18,7 @@ Tutti i comandi a 0 = repository sano.
 - `develop` → `main` porta al rilascio: la PR di versione viene unita e pubblicata in automatico ([Release](Release)).
 - Se un changeset aggiorna `@evf/g2-app`, `@evf/shared-protocol` o `@evf/shared-render`, deve aggiornare anche `@evf/foundry-module`: il tag di release (zip del modulo + `.ehpk` dell'app) segue la sua versione (gate CI `check-changeset-module.mjs`). Il relay (`@evf/relay`) si pubblica a parte con *Relay Deploy* ([Release](Release)).
 - Un `develop` rosso si ripara prima di nuove feature.
-- Le feature si pianificano con **Spec Kit**: una cartella per feature in [`specs/`](https://github.com/Aiacos/EvenFoundryVTT/tree/develop/specs) (`NNN-nome/spec.md`, `plan.md`), principi in [`.specify/memory/constitution.md`](https://github.com/Aiacos/EvenFoundryVTT/blob/develop/.specify/memory/constitution.md).
+- Ogni feature sostanziale ha un ADR e un piano scritto: una cartella per feature in [`specs/`](https://github.com/Aiacos/EvenFoundryVTT/tree/develop/specs) (`NNN-nome/spec.md`, `plan.md`), principi in [`docs/architecture/CONSTITUTION.md`](https://github.com/Aiacos/EvenFoundryVTT/blob/develop/docs/architecture/CONSTITUTION.md).
 
 ## 🧹 Messaggi di commit
 

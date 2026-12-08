@@ -13,23 +13,32 @@
  * @see docs/architecture/0019-relay-pairing-player-projector.md
  */
 import { type EvenAppBridge, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
-import { DEFAULT_RELAY_URL } from '@evf/shared-protocol';
+import { DEFAULT_RELAY_URL, isBrowserViewQuery } from '@evf/shared-protocol';
 import { type BridgeTap, tapBridge } from './debug/bridge-tap.js';
 import { captureConsole, captureGlobalErrors, emitMarker } from './debug/capture.js';
 import { createDebugLog, type DebugLog, setActiveDebugLog } from './debug/debug-log.js';
 import { type DevtoolsHost, installDevtools } from './debug/devtools.js';
 import { parseDebugFlags } from './debug/flags.js';
 import { startDemo } from './demo/demo-app.js';
-import { showBootFailure, startApp } from './direct/app.js';
+import { type BrowserDisplay, showBootFailure, startApp } from './direct/app.js';
 import type { DiagnosticEntry } from './direct/session.js';
 import { startHud } from './hud/index.js';
+import { phoneStrings } from './phone/i18n.js';
 import type { AppStore } from './state/app-store.js';
 
 /** How long to wait for the Even App bridge before assuming a plain browser preview. */
 const BRIDGE_WAIT_MS = 1_500;
 
+/**
+ * `?view=1` (ADR-0021): this tab is the browser view of the HUD. Explicit, never guessed —
+ * the SDK hands out a bridge object in any browser, so "no Even App" cannot be detected
+ * reliably, and a phone that guessed wrong would leave the glasses dark.
+ */
+const browserViewMode = isBrowserViewQuery(window.location.search);
+
 /** Resolves the SDK bridge, or `null` when not running inside the Even Realities App. */
 function getBridge(): Promise<EvenAppBridge | null> {
+  if (browserViewMode) return Promise.resolve(null);
   return Promise.race([
     waitForEvenAppBridge(),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), BRIDGE_WAIT_MS)),
@@ -54,6 +63,22 @@ const root = document.getElementById('evf-phone');
 if (root === null) throw new Error('index.html is missing #evf-phone');
 
 const flags = parseDebugFlags(window.location.search);
+
+/** Mounts the browser view above the phone page and returns its display. */
+async function mountView(): Promise<BrowserDisplay> {
+  const { mountBrowserView } = await import('./browser/browser-view.js');
+  const t = phoneStrings(navigator.language.toLowerCase().startsWith('it') ? 'it' : 'en');
+  const view = mountBrowserView(document.body, {
+    title: t.viewTitle,
+    keys: t.viewKeys,
+    up: t.viewUp,
+    down: t.viewDown,
+    tap: t.viewTap,
+    back: t.viewBack,
+  });
+  // The view implements exactly the calls the HUD makes (DisplayBridge).
+  return { bridge: view.bridge as EvenAppBridge, unmount: view.unmount };
+}
 
 /** Real app (relay session); `log` is non-null in `?debug=1` mode only. */
 async function bootApp(mount: HTMLElement, log: DebugLog | null): Promise<void> {
@@ -92,6 +117,8 @@ async function bootApp(mount: HTMLElement, log: DebugLog | null): Promise<void> 
       store = s;
       return startHud(bridge, s, actions);
     },
+    // Lazy: the phone inside the Even App never downloads the browser view.
+    ...(browserViewMode ? { browserView: mountView } : {}),
   });
   store = handle.store;
   if (log === null) return;
@@ -143,7 +170,8 @@ if (flags.debug) {
       dwellMs: flags.dwellMs,
       log,
       deviceLanguage: () => navigator.language,
-      getBridge,
+      // `?demo=…&view=1`: the demo scenes on the browser view (no glasses, no simulator).
+      getBridge: browserViewMode ? async () => (await mountView()).bridge : getBridge,
       startHud,
       timers,
     }).then(

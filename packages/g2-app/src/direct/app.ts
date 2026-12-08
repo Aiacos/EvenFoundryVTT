@@ -26,6 +26,7 @@ import {
 } from './credentials.js';
 import { createRelayOpener, type OpenRelay } from './relay-client.js';
 import { DirectSession } from './session.js';
+import { MirroredSettingsStorage } from './settings.js';
 
 /** HUD entry point signature (implemented in `src/hud/index.ts`). */
 export type StartHud = (bridge: EvenAppBridge, store: AppStore, actions: AppActions) => () => void;
@@ -48,10 +49,22 @@ export interface AppEnvironment {
   /** Relay opener override (tests). */
   openRelay?: OpenRelay;
   /**
+   * Browser view of the HUD (ADR-0021), used when there is no Even App bridge: mounts the
+   * view and returns its display bridge. Omitted = phone page only.
+   */
+  browserView?: () => Promise<BrowserDisplay>;
+  /**
    * Subscribes to `hashchange` (the host may reuse the open page and change only the
    * fragment when a new QR is scanned); returns the unsubscribe function. Omitted = none.
    */
   hashChanges?: (listener: () => void) => () => void;
+}
+
+/** A display that stands in for the glasses in a plain browser. */
+export interface BrowserDisplay {
+  /** The bridge calls the HUD makes; never the camera or the SDK storage. */
+  bridge: Parameters<StartHud>[0];
+  unmount(): void;
 }
 
 /** Handle returned by {@link startApp}. */
@@ -133,9 +146,9 @@ export async function startApp(env: AppEnvironment): Promise<AppHandle> {
   const store = createAppStore();
   // Storage warnings raised before the session exists are routed to it once created.
   let session: DirectSession | null = null;
-  const credentials = new CredentialStore(env.storage, (message, error) =>
-    session?.reportWarning(message, error),
-  );
+  const warn = (message: string, error: unknown): void => session?.reportWarning(message, error);
+  const credentials = new CredentialStore(env.storage, warn);
+  const settings = new MirroredSettingsStorage(env.storage, warn);
   const link = consumePairingLink(env.location, env.history);
   session = new DirectSession({
     store,
@@ -143,7 +156,7 @@ export async function startApp(env: AppEnvironment): Promise<AppHandle> {
     openRelay: env.openRelay ?? createRelayOpener(),
     relayUrl: env.relayUrl,
     appVersion: env.appVersion,
-    settingsStorage: env.storage,
+    settingsStorage: settings,
     deviceLanguage: env.deviceLanguage,
   });
   const active = session;
@@ -176,6 +189,10 @@ export async function startApp(env: AppEnvironment): Promise<AppHandle> {
     );
     if (bridge !== null) {
       credentials.attachMirror(bridge);
+      // WebView storage lost the settings: take them from the SDK mirror before the HUD
+      // draws its first page (locale, map scale).
+      const restored = await settings.attach(bridge);
+      if (restored !== null) store.update({ settings: restored });
       stopEvents = bridge.onEvenHubEvent((event) => {
         const transition = foregroundTransition(event);
         // An abnormal exit closes like a background transition: graceful link close, and
@@ -183,6 +200,15 @@ export async function startApp(env: AppEnvironment): Promise<AppHandle> {
         if (transition !== null) active.onForeground(transition === 'enter');
       });
       stopHud = env.startHud(bridge, store, active);
+    } else if (env.browserView !== undefined) {
+      // No glasses here: the page shows the HUD itself. No SDK storage mirror, no camera,
+      // no foreground events — a browser tab has none of them.
+      const view = await env.browserView();
+      const stopViewHud = env.startHud(view.bridge, store, active);
+      stopHud = () => {
+        stopViewHud();
+        view.unmount();
+      };
     }
   } catch (error) {
     stopHashChanges();

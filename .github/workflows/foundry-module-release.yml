@@ -46,18 +46,18 @@ on:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write  # required for `gh release create` + `gh release upload`
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 24
           # pnpm cache is handled by pnpm/action-setup below
@@ -102,9 +102,9 @@ jobs:
         working-directory: packages/foundry-module
         env:
           VERSION: ${{ steps.vars.outputs.version }}
-          TAG: ${{ steps.vars.outputs.tag }}
+          DOWNLOAD: https://github.com/${{ github.repository }}/releases/download/${{ steps.vars.outputs.tag }}/evenfoundryvtt.zip
         run: |
-          # Use a tiny Node one-liner — robust JSON edit, no jq dependency.
+          # scripts/stamp-module.mjs (shared with preview.yml) — robust JSON edit, no jq dependency.
           #
           # CACHE-BUSTING (REL-05, remote 7f37b5f): Foundry/Forge loads the esmodule and
           # the stylesheet by STABLE URLs (`dist/module.js`, `styles/pair-g2.css`), so a
@@ -118,26 +118,7 @@ jobs:
           # (`chunk-<hash>.js`, the lazy `crypto-fallback-<hash>.js`) by relative path —
           # their hashes already bust caches, so only module.js is stamped, and the whole
           # dist/ ships (check-module-assets.mjs follows every relative import).
-          node -e "
-            const fs = require('node:fs');
-            const path = 'module.json';
-            const ver = process.env.VERSION;
-            const m = JSON.parse(fs.readFileSync(path, 'utf-8'));
-            m.version = ver;
-            m.download = 'https://github.com/${{ github.repository }}/releases/download/' + process.env.TAG + '/evenfoundryvtt.zip';
-            const stamp = (file) => {
-              const dot = file.lastIndexOf('.');
-              const stamped = file.slice(0, dot) + '-' + ver + file.slice(dot);
-              if (!fs.existsSync(file)) { console.error('::error::missing ' + file); process.exit(1); }
-              fs.renameSync(file, stamped);
-              if (fs.existsSync(file + '.map')) fs.renameSync(file + '.map', stamped + '.map');
-              return stamped;
-            };
-            m.esmodules = (m.esmodules || []).map(stamp);
-            m.styles = (m.styles || []).map(stamp);
-            fs.writeFileSync(path, JSON.stringify(m, null, 2) + '\\n');
-            console.log('Patched module.json → version=' + m.version + ', esmodules=' + JSON.stringify(m.esmodules) + ', styles=' + JSON.stringify(m.styles) + ', download=' + m.download);
-          "
+          node ../../scripts/stamp-module.mjs
           head -30 module.json
           ls -la dist styles
 
@@ -167,10 +148,10 @@ jobs:
           # Stage exactly the files Foundry needs at runtime — nothing else.
           mkdir -p release-tree
           cp module.json release-tree/
-          cp -r dist release-tree/
-          cp -r lang release-tree/
-          cp -r templates release-tree/
-          cp -r styles release-tree/
+          cp -R dist release-tree/
+          cp -R lang release-tree/
+          cp -R templates release-tree/
+          cp -R styles release-tree/
           ls -R release-tree
           # Every runtime path module.json references must be in the tree.
           node ../../scripts/check-module-assets.mjs release-tree
@@ -202,10 +183,10 @@ jobs:
 
           # foundry-module CHANGELOG.md (primary — include if a matching entry exists).
           # GRACEFUL (remote 729521d): a missing entry is a "no match" signal, not a
-          # release failure — `&& FOUND=1 || true` keeps the step green and falls through
+          # release failure — `if node …; then FOUND=1; fi` keeps the step green and falls through
           # to the g2-app block and, if nothing matched, the --generate-notes fallback.
           if test -f "packages/foundry-module/CHANGELOG.md"; then
-            node -e "
+            if node -e "
               const fs = require('node:fs');
               const ver = process.env.VERSION;
               const log = fs.readFileSync('packages/foundry-module/CHANGELOG.md', 'utf-8');
@@ -213,7 +194,7 @@ jobs:
               const m = log.match(new RegExp('## ' + escaped + '[\\\\s\\\\S]*?(?=\\n## |$)'));
               if (!m) { process.exit(1); }
               fs.appendFileSync('${NOTES_FILE}', m[0].trim() + '\\n');
-            " && FOUND=1 || true
+            "; then FOUND=1; fi
           fi
 
           # g2-app CHANGELOG.md (append if present)

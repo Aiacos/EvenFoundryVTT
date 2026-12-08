@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 
-export const TEST_IDS = [
+const TEST_IDS = [
   '10-0-1-r1-timing',
   '10-0-2-image-format',
   '10-0-3-ble-multi-env',

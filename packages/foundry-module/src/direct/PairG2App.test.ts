@@ -16,12 +16,14 @@ import {
   type PairContext,
   sessionView,
 } from './PairG2App.js';
-import type { PairingEndpoints, PairingSession } from './pairing-flow.js';
+import type { PairingEndpoints, PairingSession, TailnetSession } from './pairing-flow.js';
 import { getPairing, listPairings, removePairing, updatePairing } from './pairing-store.js';
 import type { ChannelDiagnostics, DeviceStatus, Projector } from './projector.js';
 
 interface AppLike {
   session: PairingSession | null;
+  tailnet: TailnetSession | null;
+  failed: boolean;
   expired: boolean;
   cancelled: boolean;
   connected: string | null;
@@ -39,6 +41,7 @@ interface AppLike {
   cancelQr(): Promise<void>;
   toggleQrSize(): Promise<void>;
   copyCode(): Promise<void>;
+  copyLink(): Promise<void>;
   recheck(): Promise<void>;
   askRevoke(id: string | undefined): Promise<void>;
   revoke(id: string | undefined): Promise<void>;
@@ -64,6 +67,7 @@ const projector = {
     };
   }),
   open: vi.fn(),
+  reopen: vi.fn(),
   revoke: vi.fn(async (id: string) => {
     await removePairing(id);
   }),
@@ -122,6 +126,7 @@ describe('formatters', () => {
         actorId: 'a',
         actorName: 'A',
         code: 'AAAA-BBBB-CCCC-DDDD',
+        viewUrl: 'u?view=1',
         url: 'u',
         qrSvg: '<svg/>',
         expiresAt: 10_000,
@@ -155,10 +160,12 @@ describe('PairG2App (opening it is pairing)', () => {
       'cancelQr',
       'toggleQrSize',
       'copyCode',
+      'copyLink',
       'recheck',
       'revoke',
       'confirmRevoke',
       'resetEndpoint',
+      'useTailnet',
     ]);
     expect(App.PARTS.main.template).toBe(PAIR_TEMPLATE);
   });
@@ -462,6 +469,73 @@ describe('PairG2App (opening it is pairing)', () => {
     expect(f.notifications.error).toHaveBeenCalledWith('evf.pair.error.pair');
   });
 
+  it('PA-13b regression: a start that keeps failing is tried once, not on every render', async () => {
+    const app = new (appClass())();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const set = (f.game.settings as { set: ReturnType<typeof vi.fn> }).set;
+    set.mockRejectedValue(new Error('storage'));
+    await app._onRender();
+    // The failed start rendered; that render (and any later one) must not start again.
+    await app._onRender();
+    await app._onRender();
+    expect(f.notifications.error).toHaveBeenCalledTimes(1);
+    expect((await app._prepareContext()).failed).toBe(true);
+    // «Riprova» once the cause is fixed.
+    set.mockReset();
+    set.mockImplementation(async (module: string, key: string, value: unknown) => {
+      f.settings.set(`${module}.${key}`, structuredClone(value));
+    });
+    await app.recheck();
+    expect((await app._prepareContext()).failed).toBe(false);
+    expect(app.session).not.toBeNull();
+  });
+
+  it('PA-13c «Usa Tailscale» is offered when the settings say so and shows the tailnet link', async () => {
+    let offered = true;
+    const use = vi.fn(async () => {
+      offered = false;
+      urls = { ...urls, relayUrl: 'wss://nas.tail1234.ts.net' };
+    });
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      tailnet: { offered: () => offered, use },
+    }) as unknown as AppClassLike;
+    const app = new App();
+    expect((await new (appClass())()._prepareContext()).tailnetHint).toBe(false);
+    expect((await app._prepareContext()).tailnetHint).toBe(true);
+    await (app as unknown as { useTailnet(): Promise<void> }).useTailnet();
+    expect(use).toHaveBeenCalledTimes(1);
+    const ctx = await app._prepareContext();
+    expect(ctx.tailnetHint).toBe(false);
+    expect(ctx.tailnet?.url).toContain('relay=');
+  });
+
+  it('PA-13d a failed switch to Tailscale is reported and keeps the QR', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      tailnet: {
+        offered: () => true,
+        use: async () => {
+          throw new Error('storage');
+        },
+      },
+    }) as unknown as AppClassLike;
+    const app = new App();
+    await app._onRender();
+    await (app as unknown as { useTailnet(): Promise<void> }).useTailnet();
+    expect(f.notifications.error).toHaveBeenCalledTimes(1);
+    expect(app.session).not.toBeNull();
+  });
+
+  it('PA-13e notices compare with the defaults of this build (preview app page)', async () => {
+    const preview = 'https://aiacos.github.io/EvenFoundryVTT/preview/app/';
+    urls = { ...urls, appUrl: preview };
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      defaults: () => ({ appUrl: preview, relayUrl: DEFAULT_RELAY_URL }),
+    }) as unknown as AppClassLike;
+    expect((await new App()._prepareContext()).endpointNotices).toEqual([]);
+    expect((await new (appClass())()._prepareContext()).endpointNotices).toHaveLength(1);
+  });
+
   it('PA-14 non-default endpoints are flagged: plain http on the LAN is insecure, anything else custom', async () => {
     const app = new (appClass())();
     let ctx = await app._prepareContext();
@@ -616,5 +690,71 @@ describe('endpointNotice', () => {
     expect(endpointNotice('https://example.org/app/', DEFAULT_APP_URL)).toBe('custom');
     expect(endpointNotice(`${DEFAULT_APP_URL}?debug=1`, DEFAULT_APP_URL)).toBe('custom');
     expect(endpointNotice('not a url', DEFAULT_APP_URL)).toBe('custom');
+  });
+});
+
+describe('tailnet link (ADR-0020 Amendment 1)', () => {
+  const HUB = 'wss://evf-hub.tail1234.ts.net';
+
+  it("PA-19 a relay inside a tailnet shows this user's link instead of a QR session", async () => {
+    urls = { ...DEFAULTS, relayUrl: HUB };
+    const app = new (appClass())();
+    await app._onRender();
+    expect(app.session).toBeNull();
+    expect(app.tailnet).toMatchObject({
+      actorName: 'Mira',
+      user: 'Luca',
+      url: `${DEFAULT_APP_URL}#relay=${HUB}&user=Luca`,
+    });
+    const id = app.tailnet?.deviceId ?? '';
+    expect(projector.reopen).toHaveBeenCalledWith(id);
+    const ctx = await app._prepareContext();
+    expect(ctx.session).toBeNull();
+    expect(ctx.tailnet?.url).toBe(app.tailnet?.url);
+    expect(ctx.live).toHaveLength(2);
+    // Confirmed at once: listed as a device, nothing to expire.
+    expect(ctx.devices.map((d) => d.deviceId)).toEqual([id, app.tailnet?.viewDeviceId]);
+    expect(getPairing(id)?.expiresAt).toBeNull();
+    // Rendering again, or ticking, neither duplicates nor forgets it.
+    await app._onRender();
+    await app.tick(Date.now() + 10 * PAIRING_TTL_MS);
+    expect(listPairings()).toHaveLength(2);
+    expect(projector.reopen).toHaveBeenCalledTimes(2);
+  });
+
+  it('PA-20 another character moves the same link; reopening the window keeps the pairing', async () => {
+    urls = { ...DEFAULTS, relayUrl: HUB };
+    const App = appClass();
+    const app = new App();
+    await app._onRender();
+    const id = app.tailnet?.deviceId ?? '';
+    const moved = await App.openFor('thorin');
+    await moved._onRender();
+    expect(moved.tailnet).toMatchObject({ deviceId: id, actorName: 'Thorin', changed: true });
+    expect(getPairing(id)?.actorId).toBe('thorin');
+    expect(projector.reopen).toHaveBeenCalledTimes(4);
+    expect(projector.revoke).not.toHaveBeenCalled();
+    // A fresh window on the same character: the stored pairing is reused, the channel stays.
+    const fresh = new App();
+    fresh.selectedActor = 'thorin';
+    await fresh._onRender();
+    expect(fresh.tailnet?.changed).toBe(false);
+    expect(projector.open).toHaveBeenCalledWith(id);
+    expect(projector.reopen).toHaveBeenCalledTimes(4);
+  });
+
+  it('PA-21 copy link: success and clipboard failure', async () => {
+    urls = { ...DEFAULTS, relayUrl: HUB };
+    const app = new (appClass())();
+    await app.copyLink(); // nothing shown yet: no-op
+    await app._onRender();
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    await app.copyLink();
+    expect(writeText).toHaveBeenCalledWith(app.tailnet?.url);
+    expect(f.notifications.info).toHaveBeenCalledWith('evf.pair.tailnet.link_copied');
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    await app.copyLink();
+    expect(f.notifications.error).toHaveBeenCalledWith('evf.pair.tailnet.error_clipboard');
   });
 });

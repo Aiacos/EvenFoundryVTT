@@ -22,16 +22,18 @@ Il relay è un Cloudflare Worker con un Durable Object per stanza: una connessio
 
 Quando il browser non raggiunge il relay, la finestra *Collega occhiali G2* lo dice subito (**«Questo browser non raggiunge il relay»**, con **Come risolvere** e **Riprova**) e non mostra un QR che non funzionerebbe. Cause tipiche: firewall o proxy aziendale che blocca i WebSocket o il dominio `workers.dev`, estensioni del browser, rete senza Internet.
 
-## ⚙️ Impostazioni avanzate del modulo
+## ⚙️ Impostazioni del modulo
 
-Due impostazioni per browser (`scope: 'client'`), da lasciare ai valori predefiniti salvo sviluppo o self-hosting:
+Una sola scelta per browser (`scope: 'client'`), **Collegamento**; quasi tutti la lasciano su **Standard**:
 
-| Impostazione | Predefinito | Uso |
-|---|---|---|
-| **Relay (avanzato)** | `wss://evf-relay.evf-relay.workers.dev` | un relay tuo o di sviluppo; il QR lo porta agli occhiali |
-| **Pagina dell'app occhiali (avanzato)** | `https://aiacos.github.io/EvenFoundryVTT/app/` | la pagina aperta dal QR; solo per chi ospita l'app da sé. **Non** metterci l'indirizzo LAN di `pnpm dev:glasses`: quel comando stampa già il suo QR |
+| Collegamento | Pagina dell'app | Relay | Per chi |
+|---|---|---|---|
+| **Standard** (predefinito) | `https://aiacos.github.io/EvenFoundryVTT/app/` | `wss://evf-relay.evf-relay.workers.dev` | tutti |
+| **Tailscale** | come Standard | **«Relay (avanzato)»** se è un indirizzo della tailnet, altrimenti l'hub sulla macchina da cui apri Foundry (porta 8787) | un tavolo tutto su una rete Tailscale: link permanente al posto del QR |
+| **Sviluppo locale** | `http://localhost:5173/` | come Standard | `pnpm start --mode foundry` |
+| **Personalizzato** | **«Pagina dell'app occhiali (avanzato)»** | **«Relay (avanzato)»** | chi ospita app o relay da sé |
 
-Se una delle due non è al valore predefinito, la finestra *Collega occhiali G2* lo dice in cima, con il pulsante **«Ripristina predefinito»** (rimette il valore e mostra un nuovo QR). Un indirizzo `http://` in LAN è segnalato in rosso: *«Il QR apre una pagina http:// della rete locale (un server di sviluppo, es. «pnpm dev:glasses»): funziona solo finché quel server è acceso»*. **Hai seguito il wizard della v0.3.0 o v0.3.1?** Ti faceva impostare proprio quell'indirizzo, e ogni QR di Foundry apriva una pagina morta appena spegnevi il server: premi **«Ripristina predefinito»**.
+I due campi «(avanzato)» compaiono solo con le scelte che li leggono. Se Foundry è aperto su un nome `*.ts.net`, la finestra *Collega occhiali G2* propone **«Usa Tailscale»**. Se app o relay non sono quelli predefiniti, la finestra lo dice in cima, con il pulsante **«Ripristina predefinito»** (rimette il valore, torna a **Standard** quando entrambi sono predefiniti e mostra un nuovo QR). Un indirizzo `http://` in LAN è segnalato in rosso: funziona solo finché quel server è acceso.
 
 ## 🔐 Pagine `http://` e cifratura
 
@@ -46,7 +48,7 @@ CLOUDFLARE_API_TOKEN=… pnpm --filter @evf/relay deploy   # → https://evf-rel
 pnpm --filter @evf/relay dev                             # oppure wrangler dev in locale → http://localhost:8787
 ```
 
-Poi metti `wss://evf-relay.<account>.workers.dev` in **Relay (avanzato)**. Limite: l'app installata da Even Hub raggiunge **solo** il relay in whitelist nel suo `app.json` (niente wildcard); un relay tuo funziona con la versione web aperta dal QR (modalità sviluppatore) o con un `.ehpk` costruito da te con la whitelist cambiata. Un relay locale `ws://` funziona solo con un Foundry `http://`: una pagina `https://` non può aprire `ws://`.
+Poi scegli **Collegamento** = **Personalizzato** e metti `wss://evf-relay.<account>.workers.dev` in **Relay (avanzato)**. Limite: l'app installata da Even Hub raggiunge **solo** il relay in whitelist nel suo `app.json` (niente wildcard); un relay tuo funziona con la versione web aperta dal QR (modalità sviluppatore) o con un `.ehpk` costruito da te con la whitelist cambiata. Un relay locale `ws://` funziona solo con un Foundry `http://`: una pagina `https://` non può aprire `ws://`.
 
 ## 🧪 Verifica GO/NO-GO
 

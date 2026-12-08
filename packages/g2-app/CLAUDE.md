@@ -1,0 +1,15 @@
+# CLAUDE.md — glasses app (`@evf/g2-app`)
+
+Loaded when working under `packages/g2-app/`. The repo rules are in the root `CLAUDE.md`.
+
+## 🔬 Even Hub canonical developer docs (INV-2 source of truth)
+
+The Even Hub developer documentation is the canonical upstream for every G2/plugin claim above. Re-verify against these before any bump (INV-2); aggregator/blog/AI-summary sources are **not** authoritative.
+
+- **Overview / execution model** — <https://hub.evenrealities.com/docs/getting-started/overview> — *"App logic runs on the phone; the glasses handle display rendering and native scroll processing."* Canonical source for: phone-WebView execution, the 5-step dev workflow, and the G2 hardware envelope (576×288 4-bit greyscale, 4-mic 16 kHz PCM, touchpad press/double-press/swipe-up/swipe-down, **no camera, no speaker**).
+- **Device APIs** — <https://hub.evenrealities.com/docs/guides/device-apis> — verbatim constraint list: *"no arbitrary pixel drawing, no audio output, no text alignment, no font control, no background colors, no per-item list styling, no programmatic scroll position, no animations, no camera (there is none), and images are greyscale only."* Audio capture: `bridge.audioControl(true|false)` → PCM 16 kHz s16le mono via `audioEvent`.
+- **Input & events** — gestures now documented in <https://hub.evenrealities.com/docs/build/device-apis> (the old `guides/input-events` redirects) and <https://hub.evenrealities.com/docs/build/contextual-menu>: press / double-press / swipe-up / swipe-down (`CLICK_EVENT(0)`, `DOUBLE_CLICK_EVENT(3)`, `SCROLL_TOP_EVENT(1)`, `SCROLL_BOTTOM_EVENT(2)`); `LONG_PRESS_EVENT(9)` + `menuObject` since SDK 0.0.14 / Even App 2.2.9, as an extra only (GEST-01 closed by design, Specs changelog v0.12.0).
+- **CLI reference** — <https://hub.evenrealities.com/docs/reference/cli> — commands are `login` / `init` / `qr` / `pack` only; **there is NO non-interactive `publish`/`submit`/`upload` command** (portal submission is manual + review-gated). `evenhub pack app.json dist -o myapp.ehpk` (`-c` runs the online package_id availability check).
+- **Packaging & App Submission** — <https://hub.evenrealities.com/docs/reference/packaging> · <https://hub.evenrealities.com/docs/reference/app-submission> — `.ehpk` manifest fields + the manual portal review/approval gate.
+- **npm packages**: `@evenrealities/even_hub_sdk` 0.0.16 (plugin SDK, used directly with its own types; `index.d.ts` identical to 0.0.15), `@evenrealities/evenhub-simulator` (local preview: `evenhub-simulator http://localhost:5173`), `@evenrealities/evenhub-cli` (init/pack used by the CD).
+- **Our runbook**: `docs/release/evenhub.md` operationalizes the above (build `packages/g2-app/dist` → `app.json` version = package version → `pack` → artifact + release asset; manual portal upload → beta group → review). The `.ehpk` is the player distribution (whitelist = relay `https://` + `wss://`, `camera`). Portal **trial uploads expire** — develop with the Foundry QR / `evenhub qr` sideload. CD: `.github/workflows/evenhub-pack.yml`.

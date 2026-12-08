@@ -7,7 +7,7 @@
  * Foundry user, no socketlib.
  *
  * - `init`  → settings + «Collega occhiali G2» (settings menu, Players list, `Alt+G`).
- * - `ready` → on every client: start the projector (reconnects the glasses paired in this
+ * - `ready` → on every client: the first-run step (`settings.ts`), then: start the projector (reconnects the glasses paired in this
  *   browser) and wire every delta source (hook subscribers + write-path watchers) to
  *   `projector.pushDelta`.
  *
@@ -27,7 +27,7 @@ import {
 } from '@evf/shared-protocol';
 import { Projector } from './direct/projector.js';
 import { registerHookSubscribers } from './readers/hook-subscribers.js';
-import { pairingEndpoints, registerSettings } from './settings.js';
+import { firstRun, pairingEndpoints, registerSettings } from './settings.js';
 // Side-effect import: registers every ToolHandler into TOOL_REGISTRY (ADR-0011).
 import './write-path/handlers/index.js';
 import { registerActionResultWatcher } from './write-path/action-result-watcher.js';
@@ -50,7 +50,7 @@ export async function startProjector(): Promise<void> {
     (type: string) =>
     (payload: unknown): void =>
       push(type, payload);
-  registerHookSubscribers(push);
+  registerHookSubscribers(push, (actorId) => projector.isProjected(actorId));
   setMultiAttackProgressEmitter(topic(R1_MULTIATTACK_PROGRESS_TYPE));
   registerReactionWatcher(topic(R1_REACTION_AVAILABLE_TYPE));
   registerActionResultWatcher(topic(R1_ACTION_RESULT_TYPE));
@@ -67,7 +67,13 @@ Hooks.once('init', () => {
 });
 
 Hooks.once('ready', () => {
-  startProjector().catch((err: unknown) => {
-    console.error('[EVF] projector failed to start', err);
-  });
+  // A failed first-run step (a setting that cannot be written) must not stop the projector.
+  firstRun()
+    .catch((err: unknown) => {
+      console.error('[EVF] first-run step failed', err);
+    })
+    .then(startProjector)
+    .catch((err: unknown) => {
+      console.error('[EVF] projector failed to start', err);
+    });
 });

@@ -1,17 +1,16 @@
 /**
- * Foundry hook subscribers — character / combat deltas for the direct projector.
+ * Foundry hook subscribers — character / target deltas for the direct projector.
  *
  * Registers Foundry hooks that observe game state changes and push delta payloads
  * through the injected `emitFn` (the projector's `pushDelta`, ADR-0016; a spy in tests).
  *
  * Hooks registered:
  * 1. `updateActor`  → `character.delta` (HP, AC, conditions, exhaustion)
- * 2. `updateCombat` → `combat.turn`
- * 3. `combatStart`  → `combat.state`
- * 4. `targetToken`  → `combat.targets` (FOUN-04 read-side)
+ * 2. `targetToken`  → `combat.targets` (FOUN-04 read-side)
  *
- * Map/scene changes and chat log events are pushed by the projector itself because
- * they need per-device filtering (visible tokens, whisper recipients).
+ * Map/scene changes, combat tracker changes and chat log events are pushed by the
+ * projector itself because they need per-device filtering (visible tokens, hidden
+ * combatants and enemy HP, whisper recipients).
  *
  * Read-only contract: no `actor.update()`, no `game.settings.set()`, no
  * `combat.advance()`. Performance (D-2.15 zero polling): push-only via hooks.
@@ -22,14 +21,55 @@
  * @see packages/foundry-module/src/direct/projector.ts (emitFn implementation)
  */
 
-import {
-  CHARACTER_DELTA_TYPE,
-  COMBAT_STATE_DELTA_TYPE,
-  COMBAT_TARGETS_DELTA_TYPE,
-  COMBAT_TURN_DELTA_TYPE,
-} from '@evf/shared-protocol';
+import { CHARACTER_DELTA_TYPE, COMBAT_TARGETS_DELTA_TYPE } from '@evf/shared-protocol';
 import { getCharacterSnapshot } from './character-reader.js';
-import { getCombatSnapshot } from './combat-reader.js';
+
+/** `system` sub-objects of an actor whose change is visible on the glasses. */
+const SHOWN_SYSTEM_KEYS = ['attributes', 'spells', 'resources'] as const;
+
+/**
+ * Hooks of the documents embedded in an actor that the character snapshot reads.
+ *
+ * @see https://foundryvtt.com/api/modules/hookEvents.html — `createDocument` / `updateDocument` /
+ *   `deleteDocument`: "Substitute the Document name in the hook event" (read 2026-12-07, v13 + v14)
+ */
+const EMBEDDED_HOOKS = [
+  'createItem',
+  'updateItem',
+  'deleteItem',
+  'createActiveEffect',
+  'updateActiveEffect',
+  'deleteActiveEffect',
+] as const;
+
+/** Window in which the embedded-document changes of one actor become one snapshot (ms). */
+export const EMBEDDED_COALESCE_MS = 100;
+
+/** A document as far as its owner chain goes. */
+interface EmbeddedDocument {
+  id?: unknown;
+  documentName?: unknown;
+  constructor?: { documentName?: unknown };
+  parent?: EmbeddedDocument | null;
+}
+
+/**
+ * Type name of a document: the API documents `documentName` on the class (static); the
+ * instance getter is read first because it is what Foundry code uses.
+ *
+ * @see https://foundryvtt.com/api/classes/foundry.abstract.Document.html — `documentName`, `parent`
+ */
+function documentName(document: EmbeddedDocument): unknown {
+  return document.documentName ?? document.constructor?.documentName;
+}
+
+/** Id of the actor an item or effect belongs to (an effect may sit on an item of the actor). */
+function owningActorId(document: unknown): string | null {
+  let owner = (document as EmbeddedDocument | null)?.parent ?? null;
+  if (owner !== null && documentName(owner) === 'Item') owner = owner.parent ?? null;
+  if (owner === null || documentName(owner) !== 'Actor') return null;
+  return typeof owner.id === 'string' ? owner.id : null;
+}
 
 /**
  * Function that emits a typed delta to the paired G2 devices.
@@ -43,6 +83,13 @@ import { getCombatSnapshot } from './combat-reader.js';
  */
 export type EmitFn = (type: string, payload: unknown) => void;
 
+/**
+ * Whether some welcomed device projects `actorId` right now (the projector's
+ * `isProjected`). Every client runs these hooks, most with no device at all: a full
+ * character snapshot is built only for an actor someone is looking at.
+ */
+export type IsProjectedFn = (actorId: string) => boolean;
+
 // ─── Hook handlers ─────────────────────────────────────────────────────────────
 
 /**
@@ -55,52 +102,40 @@ export type EmitFn = (type: string, payload: unknown) => void;
  * @param actor   - The actor document (post-update)
  * @param changes - Partial diff of what changed (noUncheckedIndexedAccess-safe checks)
  * @param emitFn  - Delta emission function
+ * @param isProjected - Skips actors no device projects (no snapshot built)
  */
-function handleUpdateActor(actor: FoundryActor, changes: unknown, emitFn: EmitFn): void {
+function handleUpdateActor(
+  actor: FoundryActor,
+  changes: unknown,
+  emitFn: EmitFn,
+  isProjected: IsProjectedFn,
+): void {
   // Type-guard: changes must be an object for attribute inspection
-  if (typeof changes !== 'object' || changes === null) {
+  if (typeof changes !== 'object' || changes === null || !isProjected(actor.id)) {
     return;
   }
 
   const changesObj = changes as Record<string, unknown>;
 
-  // Emit only when HP/AC/exhaustion or statuses changed (D-2.15 performance guard).
-  // HP, AC and exhaustion all live under `system.attributes`, so a bare
-  // `system` change with no `attributes` sub-key (e.g. a flag or currency tweak)
-  // is NOT relevant and must be skipped.
+  // Emit only when something the glasses show changed (D-2.15 performance guard): HP, AC
+  // and exhaustion (`system.attributes`), spell slots (`system.spells`) and class resources
+  // (`system.resources`). A bare `system` change without them (a flag, currency) is skipped.
   const statusesChanged = 'statuses' in changesObj;
   const systemObj =
     typeof changesObj.system === 'object' && changesObj.system !== null
       ? (changesObj.system as Record<string, unknown>)
       : null;
-  const attributesChanged =
-    systemObj !== null && typeof systemObj.attributes === 'object' && systemObj.attributes !== null;
+  const shownChanged =
+    systemObj !== null &&
+    SHOWN_SYSTEM_KEYS.some((key) => typeof systemObj[key] === 'object' && systemObj[key] !== null);
 
-  if (!attributesChanged && !statusesChanged) {
+  if (!shownChanged && !statusesChanged) {
     return;
   }
 
   const snapshot = getCharacterSnapshot(actor.id);
   if (snapshot !== null) {
     emitFn(CHARACTER_DELTA_TYPE, snapshot);
-  }
-}
-
-/**
- * Handles the `updateCombat` hook.
- * Emits `combat.turn` on every round/turn change.
- *
- * Note: `combat.state` (full snapshot on combat creation) is emitted separately by
- * the `combatStart` hook lambda in `registerHookSubscribers`. This function only
- * emits `combat.turn`.
- *
- * @param _combat  - Combat document (unused; we always read from game.combat)
- * @param emitFn   - Delta emission function
- */
-function handleUpdateCombat(_combat: unknown, emitFn: EmitFn): void {
-  const snapshot = getCombatSnapshot();
-  if (snapshot !== null) {
-    emitFn(COMBAT_TURN_DELTA_TYPE, snapshot);
   }
 }
 
@@ -141,44 +176,47 @@ function handleTargetToken(user: unknown, token: unknown, targeted: unknown, emi
 // ─── Registration ──────────────────────────────────────────────────────────────
 
 /**
- * Registers the character / combat Foundry hook subscribers.
+ * Registers the character / target Foundry hook subscribers.
  *
  * Returns a cleanup function that calls `Hooks.off(id)` for all registered hooks.
  * Call the cleanup function to deregister (e.g. on module teardown or in tests).
  *
  * @param emitFn - Delta emission function (injected; fire-and-forget)
+ * @param isProjected - Whether a welcomed device shows an actor (`updateActor` guard)
  * @returns Cleanup function that removes all registered hooks
  *
  * @example
  * ```ts
  * // module.ts ready hook:
- * const cleanup = registerHookSubscribers(projector.pushDelta);
+ * const cleanup = registerHookSubscribers(projector.pushDelta, (id) => projector.isProjected(id));
  * // On teardown (rarely needed in Foundry modules):
  * cleanup();
  * ```
  */
-export function registerHookSubscribers(emitFn: EmitFn): () => void {
+export function registerHookSubscribers(emitFn: EmitFn, isProjected: IsProjectedFn): () => void {
   const hookIds: number[] = [];
+
+  // Items (uses, quantity, equipped, prepared) and effects (conditions, concentration) are
+  // documents embedded in the actor: `updateActor` never fires for them. One snapshot per
+  // actor per burst — a long rest touches every item at once.
+  const pending = new Map<string, ReturnType<typeof setTimeout>>();
+  const onEmbedded = (document: unknown): void => {
+    const actorId = owningActorId(document);
+    if (actorId === null || !isProjected(actorId) || pending.has(actorId)) return;
+    pending.set(
+      actorId,
+      setTimeout(() => {
+        pending.delete(actorId);
+        const snapshot = getCharacterSnapshot(actorId);
+        if (snapshot !== null) emitFn(CHARACTER_DELTA_TYPE, snapshot);
+      }, EMBEDDED_COALESCE_MS),
+    );
+  };
+  for (const hook of EMBEDDED_HOOKS) hookIds.push(Hooks.on(hook, onEmbedded));
 
   hookIds.push(
     Hooks.on('updateActor', (actor: unknown, changes: unknown) => {
-      handleUpdateActor(actor as FoundryActor, changes, emitFn);
-    }),
-  );
-
-  hookIds.push(
-    Hooks.on('updateCombat', (_combat: unknown) => {
-      handleUpdateCombat(_combat, emitFn);
-    }),
-  );
-
-  hookIds.push(
-    Hooks.on('combatStart', (_combat: unknown) => {
-      // combatStart fires on new combat creation — emit full state
-      const snapshot = getCombatSnapshot();
-      if (snapshot !== null) {
-        emitFn(COMBAT_STATE_DELTA_TYPE, snapshot);
-      }
+      handleUpdateActor(actor as FoundryActor, changes, emitFn, isProjected);
     }),
   );
 
@@ -190,6 +228,8 @@ export function registerHookSubscribers(emitFn: EmitFn): () => void {
 
   // Cleanup: deregister all hooks
   return () => {
+    for (const timer of pending.values()) clearTimeout(timer);
+    pending.clear();
     for (const id of hookIds) {
       Hooks.off(id);
     }

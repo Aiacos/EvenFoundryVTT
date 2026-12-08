@@ -14,6 +14,10 @@
  * not the default is flagged, with «Ripristina predefinito» (a plain-http LAN page left
  * over from development breaks every scan once its server is off).
  *
+ * With a relay inside a tailnet (ADR-0020 Amendment 1) there is no QR session at all: the
+ * window shows the **tailnet link** of this user (hub + user name, also as a QR) — no code,
+ * no countdown, the same link every time — with the same live status under it.
+ *
  * Below: the glasses paired in THIS browser (status online / waiting / offline, last
  * contact, «Scollega» with inline confirmation). An unused QR expires after 5 minutes and
  * is forgotten by the projector — closing the window does not cancel it, and reopening
@@ -25,7 +29,12 @@
  *
  * @see https://foundryvtt.com/api/v13/classes/foundry.applications.api.ApplicationV2.html
  */
-import { DEFAULT_APP_URL, DEFAULT_RELAY_URL, PAIRING_TTL_MS } from '@evf/shared-protocol';
+import {
+  DEFAULT_APP_URL,
+  DEFAULT_RELAY_URL,
+  isTailnetHost,
+  PAIRING_TTL_MS,
+} from '@evf/shared-protocol';
 import { ownedCharacters } from './ownership.js';
 import {
   checkRelay,
@@ -33,6 +42,8 @@ import {
   type PairingEndpoints,
   type PairingSession,
   startPairing,
+  startTailnetPairing,
+  type TailnetSession,
 } from './pairing-flow.js';
 import { getPairing, listPairings } from './pairing-store.js';
 import type { ChannelDiagnostics, DeviceStatus, Projector } from './projector.js';
@@ -83,6 +94,14 @@ export interface LiveItem {
 
 /** Resets one pairing endpoint setting to its default (module settings). */
 export type ResetEndpoint = (which: keyof PairingEndpoints) => Promise<void>;
+
+/** Optional wiring of the pairing window to the connection preset (ADR-0022). */
+export interface PairConnection {
+  /** App page + relay of «Standard» (default: production). */
+  defaults?: () => PairingEndpoints;
+  /** «Usa Tailscale»: whether to offer it now, and the switch itself. */
+  tailnet?: { offered: () => boolean; use: () => Promise<void> };
+}
 
 /** One row of the paired-devices list. */
 export interface DeviceRow {
@@ -166,11 +185,17 @@ export interface PairContext {
   relayUrl: string;
   /** Non-default QR page / relay, each with «Ripristina predefinito» (empty: defaults). */
   endpointNotices: EndpointNoticeView[];
+  /** Foundry is opened on a tailnet name and no preset was chosen: offer «Usa Tailscale». */
+  tailnetHint: boolean;
   guide: string;
   session: SessionView | null;
-  /** Live status of the QR's channel (empty without a QR). */
+  /** Tailnet link of this user (relay inside a tailnet): shown instead of a QR session. */
+  tailnet: TailnetSession | null;
+  /** Live status of the QR's / tailnet link's channel (empty without either). */
   live: LiveItem[];
   expired: boolean;
+  /** The QR / link could not be created: an error with «Riprova», not another attempt per render. */
+  failed: boolean;
   /** The player cancelled the shown QR («Annulla QR»): no new one until «Nuovo QR». */
   cancelled: boolean;
   /** «Ingrandisci QR» is on: the QR is drawn about twice as large, steps below it. */
@@ -228,12 +253,17 @@ interface ActionTarget {
  * @param projector - this tab's projector (device status, opening/revoking channels)
  * @param endpoints - app page + relay the QR points at (module settings)
  * @param resetEndpoint - puts one of them back to its default («Ripristina predefinito»)
+ * @param connection - defaults to compare with and the «Usa Tailscale» offer (ADR-0022)
  */
 export function createPairG2App(
   projector: Projector,
   endpoints: () => PairingEndpoints,
   resetEndpoint: ResetEndpoint,
+  connection: PairConnection = {},
 ) {
+  const defaults =
+    connection.defaults ?? (() => ({ appUrl: DEFAULT_APP_URL, relayUrl: DEFAULT_RELAY_URL }));
+
   const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
   class PairG2App extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -256,6 +286,9 @@ export function createPairG2App(
         copyCode(this: PairG2App): Promise<void> {
           return this.copyCode();
         },
+        copyLink(this: PairG2App): Promise<void> {
+          return this.copyLink();
+        },
         recheck(this: PairG2App): Promise<void> {
           return this.recheck();
         },
@@ -267,6 +300,9 @@ export function createPairG2App(
         },
         resetEndpoint(this: PairG2App, _event: Event, target: ActionTarget): Promise<void> {
           return this.resetEndpoint(target.dataset.endpoint);
+        },
+        useTailnet(this: PairG2App): Promise<void> {
+          return this.useTailnet();
         },
       },
     };
@@ -287,8 +323,16 @@ export function createPairG2App(
       PairG2App.shown = value;
     }
 
+    /** Tailnet link on screen (relay inside a tailnet); its pairing never expires. */
+    tailnet: TailnetSession | null = null;
     expired = false;
     cancelled = false;
+    /**
+     * Creating the QR / link threw (a relay address the store refuses, browser storage
+     * full…): every render would try again, toast again and render again. Cleared by
+     * «Riprova», «Nuovo QR» or another character.
+     */
+    failed = false;
     /** «Ingrandisci QR»: the QR drawn about twice as large (kept across new QRs). */
     bigQr = false;
     connected: string | null = null;
@@ -338,19 +382,23 @@ export function createPairG2App(
       const actor = this.currentActor();
       const { appUrl, relayUrl } = endpoints();
       const session = this.session;
+      const shown = session?.deviceId ?? this.tailnet?.deviceId;
       return {
         actors: pickableActors().map((a) => ({ ...a, selected: a.id === actor })),
         noActor: actor === null,
         relayDown: this.relayOk === false,
         relayUrl,
         endpointNotices: [
-          noticeView('appUrl', appUrl, DEFAULT_APP_URL),
-          noticeView('relayUrl', relayUrl, DEFAULT_RELAY_URL),
+          noticeView('appUrl', appUrl, defaults().appUrl),
+          noticeView('relayUrl', relayUrl, defaults().relayUrl),
         ].filter((n): n is EndpointNoticeView => n !== null),
+        tailnetHint: connection.tailnet?.offered() ?? false,
         guide: GUIDE_RELAY,
         session: session === null ? null : sessionView(session, now),
-        live: session === null ? [] : liveItems(projector.diagnostics(session.deviceId)),
+        tailnet: this.tailnet,
+        live: shown === undefined ? [] : liveItems(projector.diagnostics(shown)),
         expired: this.expired,
+        failed: this.failed,
         cancelled: this.cancelled,
         bigQr: this.bigQr,
         connected: this.connected,
@@ -378,6 +426,7 @@ export function createPairG2App(
         .querySelector<HTMLSelectElement>('select[data-field="actor"]')
         ?.addEventListener('change', (event) => {
           this.selectedActor = (event.target as HTMLSelectElement).value;
+          this.failed = false;
           void this.discardSession().then(() => this.autoStart());
         });
       await this.autoStart();
@@ -424,9 +473,11 @@ export function createPairG2App(
       this.reconcile(Date.now());
       if (
         this.session !== null ||
+        this.tailnet !== null ||
         this.connected !== null ||
         this.expired ||
         this.cancelled ||
+        this.failed ||
         this.starting
       )
         return;
@@ -442,10 +493,20 @@ export function createPairG2App(
           }
         }
         if (!this.relayOk) return;
-        this.session = await startPairing(actor, endpoints());
-        projector.open(this.session.deviceId);
+        if (isTailnetHost(endpoints().relayUrl)) {
+          this.tailnet = await startTailnetPairing(actor, endpoints());
+          // Another character on the same link: the open channel holds the old one.
+          for (const id of [this.tailnet.deviceId, this.tailnet.viewDeviceId]) {
+            if (this.tailnet.changed) projector.reopen(id);
+            else projector.open(id);
+          }
+        } else {
+          this.session = await startPairing(actor, endpoints());
+          projector.open(this.session.deviceId);
+        }
       } catch (err) {
         console.error('[EVF] pairing failed', err);
+        this.failed = true;
         ui.notifications?.error(game.i18n.localize('evf.pair.error.pair'));
       } finally {
         this.starting = false;
@@ -496,6 +557,7 @@ export function createPairG2App(
       await this.discardSession();
       this.expired = false;
       this.cancelled = false;
+      this.failed = false;
       this.connected = null;
       await this.autoStart();
     }
@@ -536,10 +598,42 @@ export function createPairG2App(
       }
     }
 
+    /** Copies the tailnet link to the clipboard. */
+    async copyLink(): Promise<void> {
+      const url = this.tailnet?.url;
+      if (url === undefined) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        ui.notifications?.info(game.i18n.localize('evf.pair.tailnet.link_copied'));
+      } catch (err) {
+        console.warn('[EVF] clipboard unavailable', err);
+        ui.notifications?.error(game.i18n.localize('evf.pair.tailnet.error_clipboard'));
+      }
+    }
+
     /** Re-runs the relay check (after fixing the network / setting). */
     async recheck(): Promise<void> {
       this.relayOk = null;
+      this.failed = false;
       await this.autoStart();
+    }
+
+    /**
+     * «Usa Tailscale»: switches this browser to the tailnet preset and shows its link (the
+     * relay of the tailnet is checked first; unreachable = «Relay ✗» with «Ripristina
+     * predefinito»).
+     */
+    async useTailnet(): Promise<void> {
+      if (connection.tailnet === undefined) return;
+      try {
+        await connection.tailnet.use();
+      } catch (err) {
+        console.error('[EVF] could not switch to the tailnet preset', err);
+        ui.notifications?.error(game.i18n.localize('evf.pair.error.reset'));
+        return;
+      }
+      this.relayOk = null;
+      await this.newQr();
     }
 
     /**
@@ -580,10 +674,14 @@ export function createPairG2App(
       await this.render();
     }
 
-    /** Drops the showing QR (unused → forgotten, channel closed). */
+    /**
+     * Drops the showing QR (unused → forgotten, channel closed). A tailnet link only leaves
+     * the screen: its pairing stays (the devices list has «Scollega»).
+     */
     private async discardSession(): Promise<void> {
       const session = this.session;
       this.session = null;
+      this.tailnet = null;
       this.stopTicker();
       if (session !== null) await this.forget(session);
     }
