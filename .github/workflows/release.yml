@@ -53,7 +53,7 @@ jobs:
   # 1. Changesets: open/update the Version Packages PR, or — when main has no pending
   #    changesets (a human merged the version PR) — tag + dispatch the module release.
   version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       hasChangesets: ${{ steps.changesets.outputs.hasChangesets }}
       # A Version Packages PR exists to verify + merge. Empty-only changesets (tooling,
@@ -119,7 +119,7 @@ jobs:
   publish:
     needs: [version, gates]
     if: needs.version.outputs.pending == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -181,7 +181,7 @@ jobs:
     needs: [version, publish]
     # Any successful version job, unless publishing was attempted and failed.
     if: ${{ always() && needs.version.result == 'success' && needs.publish.result != 'failure' && needs.publish.result != 'cancelled' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       needed: ${{ steps.plan.outputs.needed }}
       sha: ${{ steps.plan.outputs.sha }}
@@ -228,7 +228,7 @@ jobs:
   sync-merge:
     needs: [sync-prepare, sync-gates]
     if: ${{ always() && needs.sync-prepare.outputs.needed == 'true' && needs.sync-gates.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}

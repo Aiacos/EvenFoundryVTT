@@ -33,7 +33,7 @@ flowchart LR
 
 ## 📝 Next release
 
-`████████████████████` 100% (46/46) — unreleased lines ready ([CHANGELOG.md](CHANGELOG.md))
+`████████████████████` 100% (47/47) — unreleased lines ready ([CHANGELOG.md](CHANGELOG.md))
 
 ## 🔐 Security controls
 
