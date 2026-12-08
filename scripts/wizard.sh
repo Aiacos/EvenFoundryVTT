@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
-# EvenFoundryVTT — G2 test wizard.
+# EvenFoundryVTT — start wizard (`pnpm start`).
 #
-# Prepares everything to try the glasses app on real Even Realities G2 hardware and
-# prints the QR to scan with the Even Realities App (Developer Mode → Even Hub tab →
-# "Scan QR", per hub.evenrealities.com/docs/test/local-testing).
+# One entry point for everything a developer or tester starts by hand (ADR-0022). Without
+# `--mode`, in a terminal, it asks which one. The glasses modes prepare the app for real
+# Even Realities G2 hardware and print the QR to scan with the Even Realities App
+# (Developer Mode → Even Hub tab → "Scan QR", per hub.evenrealities.com/docs/test/local-testing).
 #
 # Modes
-#   demo     (default) local Vite dev server on the LAN with scripted HUD scenes
+#   foundry  try this checkout with YOUR Foundry, no glasses needed: builds the module,
+#            copies it into Foundry when EVF_FOUNDRY_MODULES is set (the `Data/modules`
+#            folder: a local path or an rsync target `user@host:/path`), and serves the app
+#            on http://localhost:5173/. In Foundry choose Connection = «Sviluppo locale»
+#            (module settings), then Alt+G → «Apri la vista occhiali nel browser».
+#   hub      the relay inside your tailnet (ADR-0020 Amendment 1): runs the relay of this
+#            checkout on 127.0.0.1 and publishes it with `tailscale serve` on its own
+#            HTTPS port, https://<this machine>.<tailnet>.ts.net:8787 (whatever the machine
+#            already serves on 443 is left alone). In Foundry choose Connection =
+#            «Tailscale»: the pairing window shows a permanent link instead of the QR.
+#   demo     (default outside a terminal) local Vite dev server on the LAN with scripted HUD scenes
 #            (?demo=…) — no Foundry needed. Checks the real-host page geometry,
 #            fonts, map and gestures.
 #   build    production bundle (vite build → packages/g2-app/dist) served on the LAN with
@@ -17,15 +28,14 @@
 #            code Foundry shows in «Collega occhiali G2» (Alt+G) — or pass that code with
 #            `--code XXXX-XXXX-XXXX-XXXX` and the QR pairs in one scan. The LAN page is
 #            plain http (not a secure context, no WebCrypto): pairing works through the
-#            built-in crypto fallback. Leave Foundry's «Glasses app page (advanced)» at
-#            its default — only this terminal QR opens the LAN app (the v0.3.0/0.3.1
-#            wizard said otherwise: the pairing window now offers «Restore default»).
+#            built-in crypto fallback. Leave Foundry's Connection on «Standard»: only
+#            this terminal QR opens the LAN app.
 #            `--local-relay` also runs the relay here (`wrangler dev`) — only for an
 #            http:// Foundry (an https page cannot open ws:// on the LAN).
 #            `pnpm dev:glasses` = this mode.
 #
 # Usage
-#   scripts/wizard.sh [--mode demo|build|live] [--scene tour|explore|combat-my-turn|…]
+#   scripts/wizard.sh [--mode foundry|hub|demo|build|live] [--scene tour|explore|combat-my-turn|…]
 #                     [--dwell MS] [--port N] [--local-relay] [--code CODE] [--ip ADDR] [--no-firewall]
 #                     [--debug] [--yes] [--help]
 #
@@ -36,7 +46,7 @@
 set -euo pipefail
 
 # ─── defaults ────────────────────────────────────────────────────────────────
-MODE="demo"
+MODE=""
 SCENE="tour"
 DWELL=""
 PORT="5173"
@@ -56,6 +66,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_DIR="${ROOT}/packages/g2-app/.wizard"
 SERVER_PID=""
 RELAY_PID=""
+SERVE_PID=""
+RELAY_BIND="0.0.0.0"
 FIREWALL_PORTS=()
 
 # ─── output helpers ──────────────────────────────────────────────────────────
@@ -99,9 +111,33 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-case "$MODE" in demo|build|live) ;; *) die "--mode must be demo, build or live" ;; esac
+choose_mode() { # no --mode: ask in a terminal, keep the old default (demo) elsewhere
+  if [[ ! -t 0 || ! -t 1 ]]; then MODE="demo"; return 0; fi
+  cat <<MENU
+${B}EvenFoundryVTT · start${N}
+
+  1) Try with my Foundry, in the browser   (module build + app on this PC)
+  2) Demo scenes on the glasses            (no Foundry)
+  3) Real pairing on the glasses           (app of this checkout on the LAN)
+  4) Tailscale hub                         (relay inside my tailnet)
+  5) Demo scenes, production bundle        (the exact bytes that ship)
+
+MENU
+  local answer
+  read -r -p "  Choice [1-5]: " answer
+  case "$answer" in
+    1) MODE="foundry" ;; 2) MODE="demo" ;; 3) MODE="live" ;; 4) MODE="hub" ;; 5) MODE="build" ;;
+    *) die "choose a number from 1 to 5" ;;
+  esac
+}
+[[ -n "$MODE" ]] || choose_mode
+
+case "$MODE" in
+  demo|build|live|foundry|hub) ;;
+  *) die "--mode must be foundry, hub, demo, build or live" ;;
+esac
 [[ "$PORT" =~ ^[0-9]+$ ]] || die "--port must be a number"
-if [[ "$MODE" != "live" ]] && ! grep -qw -- "$SCENE" <<<"$SCENES"; then
+if [[ "$MODE" == "demo" || "$MODE" == "build" ]] && ! grep -qw -- "$SCENE" <<<"$SCENES"; then
   die "unknown --scene '$SCENE' (one of: $SCENES)"
 fi
 [[ -z "$DWELL" || "$DWELL" =~ ^[0-9]+$ ]] || die "--dwell must be milliseconds"
@@ -115,13 +151,13 @@ if [[ "$SCENE" == "tour" && -z "$DWELL" ]]; then DWELL=6000; fi
 # ─── cleanup on exit ─────────────────────────────────────────────────────────
 cleanup() {
   local pid port
-  for pid in "$SERVER_PID" "$RELAY_PID"; do
+  for pid in "$SERVER_PID" "$RELAY_PID" "$SERVE_PID"; do
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
     fi
   done
-  if [[ -n "$SERVER_PID" ]]; then printf '\n  dev servers stopped\n'; fi
+  if [[ -n "$SERVER_PID$RELAY_PID" ]]; then printf '\n  dev servers stopped\n'; fi
   for port in "${FIREWALL_PORTS[@]}"; do
     if sudo firewall-cmd --remove-port="${port}/tcp" >/dev/null 2>&1; then
       printf '  firewall port %s/tcp closed again\n' "$port"
@@ -221,10 +257,10 @@ start_server() {
   die "server did not answer within 30 s — see $log"
 }
 
-start_relay() { # --local-relay: the relay of this checkout on the LAN (wrangler dev)
-  step "Starting the relay on the LAN (wrangler dev :${RELAY_PORT})"
+start_relay() { # the relay of this checkout (wrangler dev): on the LAN, or loopback for the hub
+  step "Starting the relay (wrangler dev ${RELAY_BIND}:${RELAY_PORT})"
   mkdir -p "$LOG_DIR"
-  (cd "$ROOT/packages/relay" && exec npx wrangler dev --ip 0.0.0.0 --port "$RELAY_PORT") \
+  (cd "$ROOT/packages/relay" && exec npx wrangler dev --ip "$RELAY_BIND" --port "$RELAY_PORT") \
     >"$LOG_DIR/relay.log" 2>&1 &
   RELAY_PID=$!
   for _ in $(seq 1 90); do
@@ -271,8 +307,102 @@ show_qr() {
 EOF
 }
 
+build_module() { # foundry mode: dist/module.js, copied into Foundry when a folder is given
+  step "Foundry module"
+  mkdir -p "$LOG_DIR"
+  (cd "$ROOT" && pnpm --filter @evf/foundry-module build >"$LOG_DIR/module-build.log" 2>&1) \
+    || die "module build failed — see $LOG_DIR/module-build.log"
+  ok "built packages/foundry-module/dist"
+  if [[ -z "${EVF_FOUNDRY_MODULES:-}" ]]; then
+    warn "not copied into Foundry: set EVF_FOUNDRY_MODULES to its Data/modules folder"
+    warn "(a local path or user@host:/path), or install the preview manifest (docs/setup-guide.md)"
+    return 0
+  fi
+  command -v rsync >/dev/null || die "rsync not found (needed to copy the module into Foundry)"
+  local dest="${EVF_FOUNDRY_MODULES%/}/evenfoundryvtt/"
+  (cd "$ROOT/packages/foundry-module" \
+    && rsync -a --delete --exclude '*.map' module.json dist lang templates styles "$dest") \
+    || die "could not copy the module to $dest"
+  ok "copied to $dest — reload the Foundry tab (F5)"
+}
+
+tailnet_name() { # MagicDNS name of this machine, without the trailing dot
+  tailscale status --json 2>/dev/null \
+    | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{try{process.stdout.write((JSON.parse(s).Self.DNSName||"").replace(/\.$/,""))}catch{}})'
+}
+
+start_hub() { # hub mode: `tailscale serve` in the foreground of a child, stopped on exit
+  local name="$1" log="$LOG_DIR/tailscale-serve.log"
+  step "Publishing the relay inside the tailnet (tailscale serve, HTTPS port ${RELAY_PORT})"
+  # Own HTTPS port: a foreground serve on 443 would take over what the machine serves there.
+  tailscale serve --https="$RELAY_PORT" "$RELAY_PORT" >"$log" 2>&1 &
+  SERVE_PID=$!
+  for _ in $(seq 1 40); do
+    if curl -fs --max-time 5 -o /dev/null "https://${name}:${RELAY_PORT}/health" 2>/dev/null; then
+      ok "https://${name}:${RELAY_PORT}/health answers"
+      return 0
+    fi
+    kill -0 "$SERVE_PID" 2>/dev/null \
+      || die "tailscale serve exited — see $log (first time: sudo tailscale set --operator=\$USER, and HTTPS enabled for the tailnet)"
+    sleep 0.5
+  done
+  die "https://${name}:${RELAY_PORT}/health did not answer within 20 s — see $log"
+}
+
 # ─── main ────────────────────────────────────────────────────────────────────
-printf '%sEvenFoundryVTT · G2 test wizard%s  (mode: %s)\n' "$B" "$N" "$MODE"
+printf '%sEvenFoundryVTT · start wizard%s  (mode: %s)\n' "$B" "$N" "$MODE"
+
+if [[ "$MODE" == "foundry" ]]; then
+  check_toolchain
+  # The «Sviluppo locale» preset opens exactly this address.
+  if [[ "$PORT" != "5173" ]] || port_busy 5173; then
+    die "«Sviluppo locale» opens http://localhost:5173/ — free port 5173 (another dev server?) and do not pass --port"
+  fi
+  build_module
+  LAN_IP="localhost"
+  start_server
+  cat <<NEXT
+
+  ${B}In Foundry${N}
+    1. Configure Settings → EvenFoundryVTT → ${B}Connection${N} = ${B}Local development${N}
+       (IT: Collegamento = Sviluppo locale), save and reload
+    2. ${B}Alt+G${N} (or «G2 glasses» under the Players list) → ${B}Open the glasses view in the browser${N}
+    3. The new tab shows sheet and map; ↑ ↓ Enter Esc are the ring gestures
+  Without Foundry: http://localhost:${PORT}/?demo=combat-my-turn&view=1
+  Back to normal: Connection = Standard (or «Restore default» in the pairing window).
+
+  Edits to the app hot-reload; after editing the module run this again.
+  Press ${B}Ctrl-C${N} to stop.
+NEXT
+  wait "$SERVER_PID"
+  exit 0
+fi
+
+if [[ "$MODE" == "hub" ]]; then
+  check_toolchain
+  command -v tailscale >/dev/null || die "tailscale not found — https://tailscale.com/download"
+  HUB_NAME="$(tailnet_name)"
+  [[ -n "$HUB_NAME" ]] || die "this machine is not connected to a tailnet (tailscale up)"
+  RELAY_BIND="127.0.0.1"
+  LAN_IP="127.0.0.1"
+  start_relay
+  start_hub "$HUB_NAME"
+  cat <<NEXT
+
+  ${B}Hub${N}  wss://${HUB_NAME}:${RELAY_PORT}
+
+  ${B}In Foundry${N} (each player's browser, once)
+    • Foundry opened on this machine's tailnet name: ${B}Alt+G${N} → ${B}Use Tailscale${N}
+    • Foundry elsewhere: Configure Settings → EvenFoundryVTT → ${B}Connection${N} = ${B}Tailscale${N}
+      and ${B}Relay (advanced)${N} = ${B}wss://${HUB_NAME}:${RELAY_PORT}${N}
+    The pairing window then shows a permanent link (and its QR) instead of the 5-minute QR.
+  Phones and browsers must be in the same tailnet. Leave this terminal open while playing.
+
+  Press ${B}Ctrl-C${N} to stop (the relay is unpublished).
+NEXT
+  wait "$RELAY_PID"
+  exit 0
+fi
 
 if [[ "$MODE" == "live" ]]; then
   check_toolchain
@@ -302,15 +432,11 @@ if [[ "$MODE" == "live" ]]; then
     printf '  in the app on the phone («Inserisci codice») — or re-run with %s--code XXXX-XXXX-XXXX-XXXX%s.\n' "$B" "$N"
   fi
   if [[ -n "$DEV_RELAY" ]]; then
-    printf '  In Foundry set %sRelay (advanced)%s = %s%s%s (module settings; http:// Foundry only);\n' "$B" "$N" "$B" "$DEV_RELAY" "$N"
+    printf '  In Foundry set Connection = Custom and %sRelay (advanced)%s = %s%s%s (http:// Foundry only);\n' "$B" "$N" "$B" "$DEV_RELAY" "$N"
     printf '  put it back afterwards with %sRestore default%s in the pairing window.\n' "$B" "$N"
   fi
   printf '  This page is plain http (not a secure context): the phone boot line reads\n'
   printf '  %ssecure no · crypto fallback%s — expected here, pairing still works.\n' "$B" "$N"
-  printf '\n  %sUsed the v0.3.0/0.3.1 wizard?%s It had you set Foundry'"'"'s %sGlasses app page (advanced)%s\n' "$Y" "$N" "$B" "$N"
-  printf '  to a LAN address, so every Foundry QR opened a page that is dead once this server stops.\n'
-  printf '  Put it back: the «Collega occhiali G2» window flags it — press %sRipristina predefinito%s\n' "$B" "$N"
-  printf '  (EN: Restore default). Foundry'"'"'s own QR must open the default https page.\n'
   printf '\n  Edits hot-reload on the glasses.\n'
   printf '\n  Press %sCtrl-C%s to stop.\n' "$B" "$N"
   wait "$SERVER_PID"

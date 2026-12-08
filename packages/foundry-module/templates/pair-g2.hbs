@@ -4,7 +4,7 @@
   Styles: styles/pair-g2.css (scoped under .evf-pair). No inline styles.
   qrSvg is generated locally by the qrcode library from our own URL (trusted SVG).
   States: no-actor · preparing · relay-down · session (QR + countdown + code + live status + «Annulla QR») · tailnet (link of this user + its QR + live status; relay inside a tailnet, ADR-0020 Amd 1) · expired · cancelled · failed (could not create the QR / link: «Riprova») · connected.
-  A non-default app page / relay shows a notice with «Ripristina predefinito» on top.
+  A non-default app page / relay shows a notice with «Ripristina predefinito» on top; Foundry opened on a *.ts.net name with the «Standard» preset shows «Usa Tailscale» (ADR-0022).
 --}}
 <section class="evf-pair{{#if bigQr}} evf-pair--big-qr{{/if}}" data-state="{{#if connected}}connected{{else if session}}session{{else if tailnet}}tailnet{{else if expired}}expired{{else if cancelled}}cancelled{{else if failed}}failed{{else}}idle{{/if}}">
 
@@ -15,6 +15,14 @@
     <button type="button" data-action="resetEndpoint" data-endpoint="{{which}}">{{localize "evf.pair.notice.reset"}}</button>
   </div>
   {{/each}}
+
+  {{#if tailnetHint}}
+  <div class="evf-pair__notice evf-pair__notice--info evf-pair__endpoint" data-tailnet-hint>
+    <i class="fas fa-circle-info" aria-hidden="true"></i>
+    <span>{{localize "evf.pair.tailnet.hint"}}</span>
+    <button type="button" data-action="useTailnet">{{localize "evf.pair.tailnet.use"}}</button>
+  </div>
+  {{/if}}
 
   {{#if noActor}}
   <p class="evf-pair__notice evf-pair__notice--warn"><i class="fas fa-circle-info" aria-hidden="true"></i> {{localize "evf.pair.no_actor"}}</p>

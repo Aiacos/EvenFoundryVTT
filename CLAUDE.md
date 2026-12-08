@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **v0.13.0 — relay pairing: the player's own Foundry tab projects, the phone never logs into Foundry** ([ADR-0019](docs/architecture/0019-relay-pairing-player-projector.md) · [ADR-0016](docs/architecture/0016-direct-foundry-streaming.md) sealed protocol · [ADR-0018](docs/architecture/0018-dnd-sheet-hud-pixel-renderer.md) HUD). The bridge era (v0.9.14 → v0.11.0, releases up to `v0.1.55`) and the Foundry-served sideload of v0.12.0 (ADR-0016 §1–4 / ADR-0017: "(G2)" users, GM enablement, ECDH custody, election — broken on Foundry ≥ 14.361, which serves module HTML as `text/plain`) are history in git and the `Specs.md` changelog. Now: the tab that shows «Collega occhiali G2» is the **projector**; it meets the glasses in a room of the **relay** (`packages/relay`, Cloudflare Worker + Durable Object, `wss://evf-relay.evf-relay.workers.dev`) with AES-GCM sealed frames. The glasses app is one bundle (`packages/g2-app/dist`) shipped as the Even Hub `.ehpk` (players), on GitHub Pages `/app/` (the page the QR opens) and via Vite in development.
 
-**Architecture:** `docs/architecture/` — ADR-0001…0021 (index with statuses in `docs/architecture/README.md`; 0007 reserved). Current: 0011 write path · **0012 R1 gesture model (canonical, remote)** · 0016 sealed protocol + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**. Also current: 0021 browser view of the HUD (`?view=1`). Proposed: **0020 project tailnet replaces the relay** (Tailscale identity instead of QR; pending spike gates T1–T6). Superseded: 0017 (→ 0019), 0016 §1–4/§6 (→ 0019), bridge-era 0013 (raster HUD → 0018), 0014 (bearer authz → 0017), 0015 (player-view capture → 0016), 0009/0010 (→ 0018). Plus `INVARIANTS.md` (INV-1…6); design contract `docs/design/g2-sheet-ux.html` («Scheda da tavolo G2», screens S1–S12; screenshots `docs/design/img/`); `docs/design/g2-thirds-layout.md` is superseded history (its pairing mocks P01–P03 still apply).
+**Architecture:** `docs/architecture/` — ADR-0001…0022 (index with statuses in `docs/architecture/README.md`; 0007 reserved). Current: 0011 write path · **0012 R1 gesture model (canonical, remote)** · 0016 sealed protocol + projector role · 0018 D&D-sheet HUD · **0019 relay pairing**. Also current: 0021 browser view of the HUD (`?view=1`) · 0022 simple setup (connection preset, `pnpm start`, preview channel). Proposed: **0020 project tailnet replaces the relay** (Tailscale identity instead of QR; pending spike gates T1–T6). Superseded: 0017 (→ 0019), 0016 §1–4/§6 (→ 0019), bridge-era 0013 (raster HUD → 0018), 0014 (bearer authz → 0017), 0015 (player-view capture → 0016), 0009/0010 (→ 0018). Plus `INVARIANTS.md` (INV-1…6); design contract `docs/design/g2-sheet-ux.html` («Scheda da tavolo G2», screens S1–S12; screenshots `docs/design/img/`); `docs/design/g2-thirds-layout.md` is superseded history (its pairing mocks P01–P03 still apply).
 
 **Documentation:** `Specs.md` is the **canonical source of truth** (v0.13.0; superseded sections carry
 `SUPERSEDED in v0.12.0` / `SUPERSEDED in v0.13.0` banners); `README.md` and `docs/showcase/index.html`
@@ -25,8 +25,8 @@ not override `Specs.md`. The wiki (`docs/wiki/`, Italian) is checked with
 pnpm --filter @evf/g2-app build                  # vite → packages/g2-app/dist (.ehpk + Pages /app/)
 pnpm --filter @evf/foundry-module build          # tsup → dist/module.js
 pnpm --filter @evf/relay dev                     # relay on http://127.0.0.1:8787 (wrangler dev)
-pnpm dev:glasses                                 # wizard --mode live: app on the LAN for a real pairing
-pnpm wizard                                      # demo scenes on the glasses (no Foundry)
+pnpm start                                       # menu: foundry (browser view with your Foundry) · demo · live · hub (tailnet relay) · build
+pnpm dev:glasses                                 # = pnpm start --mode live: app on the LAN for a real pairing
 pnpm --filter @evf/validation-harness inv:all    # invariant suite
 RELAY_URL=ws://127.0.0.1:8787 pnpm --filter @evf/validation-harness validate:relay:skip-hardware   # ADR-0019 software GO/NO-GO
 EVF_RELAY_URL=ws://127.0.0.1:8787 pnpm vitest --run packages/g2-app/src/direct/relay.e2e.test.ts  # real-relay E2E
@@ -315,8 +315,9 @@ constitution lives at `docs/architecture/CONSTITUTION.md` (v1.4.1) and binds eve
 
 Substantive features: an ADR for the decision, then a plain-Markdown plan in
 `specs/<NNN>-<slug>/` (`spec.md`, `plan.md`, `tasks.md`), written with the Superpowers skills
-(`brainstorming` → `writing-plans`) and executed test-first. The existing `specs/001…004` folders
-are the design history of shipped features. Trivial fixes may be made directly; keep changes
+(`brainstorming` → `writing-plans`) and executed test-first. `specs/004…006` are the plans of the
+current architecture; the Spec Kit folders of superseded ones (`001…003`) were removed on
+2026-12-08 and are in git history. Trivial fixes may be made directly; keep changes
 atomic and tested.
 
 <!-- GSD:profile-start -->

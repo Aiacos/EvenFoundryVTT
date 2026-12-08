@@ -5,7 +5,8 @@ Colleghi gli occhiali **dal tuo Foundry**, in meno di 30 secondi, senza chiedere
 ## 🕹️ In tre passi
 
 1. **In Foundry** apri **«Collega occhiali G2»** in uno di questi modi:
-   - tasto destro sul **tuo nome** nella lista *Giocatori* (in basso a sinistra) › **Collega occhiali G2**;
+   - il pulsante **«Occhiali G2»** sotto la lista *Giocatori* (in basso a sinistra); il pallino è verde quando gli occhiali sono collegati;
+   - tasto destro sul **tuo nome** nella lista *Giocatori* › **Collega occhiali G2**;
    - la scorciatoia **Alt+G** (modificabile in *Configura controlli*);
    - *Configura impostazioni* › *EvenFoundryVTT* › **Collega occhiali G2**.
 2. La finestra mostra **subito** il QR e il codice di 16 caratteri. Il personaggio è già scelto (quello assegnato, altrimenti il primo che possiedi); se ne hai più di uno, cambialo dal menu *Personaggio*.

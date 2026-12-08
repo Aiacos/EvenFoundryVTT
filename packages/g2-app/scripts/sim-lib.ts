@@ -84,7 +84,7 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
 }
 
 /** True when the pixel at (x, y) is lit (alpha > 0). */
-export function isLit(img: RgbaImage, x: number, y: number): boolean {
+function isLit(img: RgbaImage, x: number, y: number): boolean {
   return (img.data[(y * img.width + x) * 4 + 3] ?? 0) > 0;
 }
 

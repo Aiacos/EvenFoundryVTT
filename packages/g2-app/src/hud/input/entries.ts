@@ -214,7 +214,7 @@ function itemEntries(app: AppState): Entry[] {
  * The `skill-check` roll for a GM request, read exactly like the request line of zone E
  * (a skill request without a skill code falls back to the ability check).
  */
-export function requestRoll(
+function requestRoll(
   req: RollRequestPayload,
   actorId: string,
   s: HudStrings,

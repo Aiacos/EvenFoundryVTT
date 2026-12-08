@@ -3,6 +3,7 @@
 # Publishes docs/ (showcase, guides — rendered by the same Jekyll build GitHub Pages
 # used before) and the glasses app under /app/: the page the pairing QR opens in the
 # Even Realities App (https://aiacos.github.io/EvenFoundryVTT/app/, DEFAULT_APP_URL).
+# When the `preview` tag exists (preview.yml), its app is published under /preview/app/.
 #
 # One-time maintainer setting: Settings › Pages › Build and deployment › Source =
 # "GitHub Actions" (docs/runbook.md §Relay and Pages).
@@ -45,6 +46,29 @@ jobs:
           pnpm --filter @evf/g2-app build
           node scripts/check-relay-origin.mjs --bundle packages/g2-app/dist
 
+      # Preview channel (preview.yml, ADR-0022): the app of the commit the `preview` tag
+      # points at, under /preview/app/. Only maintainers can move that tag.
+      - name: Look for a preview build
+        id: preview
+        run: |
+          if git ls-remote --exit-code --tags origin refs/tags/preview >/dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.preview.outputs.found == 'true'
+        with:
+          ref: preview
+          path: preview-src
+
+      - name: Build the preview glasses app
+        if: steps.preview.outputs.found == 'true'
+        working-directory: preview-src
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @evf/g2-app build
+          node scripts/check-relay-origin.mjs --bundle packages/g2-app/dist
+
       - uses: actions/configure-pages@v6
 
       - name: Build docs (Jekyll, as GitHub Pages did)
@@ -56,8 +80,13 @@ jobs:
       - name: Add the glasses app under /app/
         run: |
           sudo mkdir -p _site/app
-          sudo cp -r packages/g2-app/dist/. _site/app/
+          sudo cp -R packages/g2-app/dist/. _site/app/
           test -f _site/app/index.html
+          if [ -d preview-src/packages/g2-app/dist ]; then
+            sudo mkdir -p _site/preview/app
+            sudo cp -R preview-src/packages/g2-app/dist/. _site/preview/app/
+            test -f _site/preview/app/index.html
+          fi
 
       - uses: actions/upload-pages-artifact@v5
         with:

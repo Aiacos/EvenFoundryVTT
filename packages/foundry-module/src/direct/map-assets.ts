@@ -72,7 +72,7 @@ export function fitSize(w: number, h: number, max: number): { width: number; hei
  * Browser encoder: `fetch` (same-origin credentials; cross-origin needs CORS) →
  * `createImageBitmap` → `OffscreenCanvas` → `convertToBlob` → `data:` URL.
  */
-export const browserAssetEncoder: AssetEncoder = async (src, maxSide, type) => {
+const browserAssetEncoder: AssetEncoder = async (src, maxSide, type) => {
   const res = await fetch(src, { credentials: 'same-origin' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const bitmap = await createImageBitmap(await res.blob());

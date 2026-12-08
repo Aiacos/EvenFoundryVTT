@@ -19,8 +19,7 @@
       "!docs/**/*",
       "!Specs.md",
       "!README.md",
-      "!LICENSE",
-      "!.planning/**/*"
+      "!LICENSE"
     ]
   },
   "formatter": {

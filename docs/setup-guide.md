@@ -78,8 +78,10 @@ installed app keeps running when the phone locks.
 ## 🕹️ Connect your glasses (player)
 
 1. In **your own** Foundry, open **Connect G2 glasses** in the fewest clicks:
-   - right-click **your name** in the *Players* list › **Connect G2 glasses**, or
+   - press **G2 glasses** under the *Players* list (its dot is green while glasses are
+     connected), or
    - press **Alt+G** (rebindable in *Configure Controls*), or
+   - right-click **your name** in the *Players* list › **Connect G2 glasses**, or
    - *Game Settings* › *Configure Settings* › *EvenFoundryVTT* › **Connect G2 glasses**.
 2. The window opens ready: your character is preselected (the assigned one, else the first
    you own), the relay is checked and the **QR** plus a **16-character code**
@@ -204,21 +206,45 @@ page (`https://aiacos.github.io/EvenFoundryVTT/app/`) already paired; if it stay
 **First setup**, type the code in its **Code** field (on the *Connection* page of an older
 pairing: **Pair again**). A sideloaded page **dies when the phone locks**: fine for
 development, not for a session — players use the Even Hub app. For a verbose phone log, set
-**Glasses app page (advanced)** to `https://aiacos.github.io/EvenFoundryVTT/app/?debug=1` for one
-pairing, then **Restore default**.
+**Connection** to **Custom** and **Glasses app page (advanced)** to
+`https://aiacos.github.io/EvenFoundryVTT/app/?debug=1` for one pairing, then **Restore default**.
+
+**Connection (module settings, per browser).** One menu decides where the QR points; the two
+address fields appear only for the choices that read them:
+
+| Connection | App page | Relay | For |
+|---|---|---|---|
+| **Standard** (default) | hosted page | project relay | everyone |
+| **Tailscale** | hosted page | **Relay (advanced)** if it is a tailnet address, else the hub on the machine Foundry is opened on (port 8787) | a table on one tailnet: a permanent link replaces the QR |
+| **Local development** | `http://localhost:5173/` | project relay | `pnpm start --mode foundry` |
+| **Custom** | **Glasses app page (advanced)** | **Relay (advanced)** | self-hosting |
+
+**Try a pull request without building (preview channel).** Add the label `preview` to the pull
+request (or run `gh workflow run preview.yml --ref <branch>`); when the *Preview* and *Pages*
+workflows are green, install the module from
+`https://github.com/Aiacos/EvenFoundryVTT/releases/download/preview/module.json`.
+That module pairs with the app of the same commit (`…/preview/app/`) and updates from the same
+channel. Go back by installing the normal manifest URL again. One preview exists at a time.
 
 **Work on the code** (commands from the workspace `package.json` files):
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @evf/foundry-module build          # tsup → packages/foundry-module/dist/module.js
-ln -s "$PWD/packages/foundry-module" "<FoundryData>/Data/modules/evenfoundryvtt"   # dev install
 pnpm lint:ci && pnpm typecheck && pnpm test:coverage
 
-pnpm wizard                                      # demo HUD scenes on the LAN + QR, no Foundry needed
+pnpm start                                       # menu of everything below
+EVF_FOUNDRY_MODULES="<FoundryData>/Data/modules" pnpm start --mode foundry   # build + copy the module, app on localhost
+pnpm start --mode demo                           # demo HUD scenes on the LAN + QR, no Foundry needed
 pnpm dev:glasses                                 # this checkout's app on the LAN against YOUR Foundry
+pnpm start --mode hub                            # relay inside your tailnet (tailscale serve, port 8787)
 RELAY_URL=wss://evf-relay.evf-relay.workers.dev pnpm --filter @evf/validation-harness validate:relay:skip-hardware
 ```
+
+`pnpm start --mode foundry` builds the module, copies it into Foundry when
+`EVF_FOUNDRY_MODULES` names its `Data/modules` folder (a local path or `user@host:/path`, via
+rsync) and serves the app on `http://localhost:5173/`: set **Connection** to **Local
+development** and open **Open the glasses view in the browser** from the pairing window — no
+glasses needed.
 
 `pnpm dev:glasses` (= `scripts/wizard.sh --mode live`) serves the app on the LAN, checks the
 relay and prints its QR: scan it in developer mode, then type in the app the code that
@@ -230,11 +256,8 @@ an HTTPS page cannot open `ws://` on the LAN). `bash scripts/wizard.sh --help` l
 The LAN page is plain `http://`, so it is not a secure context and the browser hides WebCrypto
 there: the channel then loads its audited software fallback (same algorithms, same bytes on the
 wire), and the phone boot line reads `secure no · crypto fallback` — expected. The same fallback
-covers a Foundry served over `http://192.168…`. **Leave Foundry's Glasses app page (advanced)
-at its default**: the wizard prints its own QR for the LAN app. If you followed the v0.3.0/0.3.1
-wizard, which told you to set that page to the LAN address, press **Restore default** in the
-pairing window — until you do, every Foundry QR opens a page that is dead once the dev server
-stops.
+covers a Foundry served over `http://192.168…`. For `pnpm dev:glasses` leave **Connection** on
+**Standard**: the wizard prints its own QR for the LAN app.
 
 ---
 

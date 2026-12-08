@@ -55,9 +55,17 @@ describe('module entry', () => {
       settings.register.mock.calls.map((c) => [c[1], (c[2] as { scope: string }).scope]),
     ).toEqual([
       ['g2Pairings', 'client'],
+      ['setupDone', 'client'],
+      ['connection', 'client'],
       ['appUrl', 'client'],
       ['relayUrl', 'client'],
     ]);
+    const connection = settings.register.mock.calls.find((c) => c[1] === 'connection')?.[2] as {
+      choices: Record<string, string>;
+      default: string;
+    };
+    expect(Object.keys(connection.choices)).toEqual(['standard', 'tailnet', 'dev', 'custom']);
+    expect(connection.default).toBe('standard');
     expect(settings.registerMenu).toHaveBeenCalledWith(
       'evenfoundryvtt',
       'pairG2',
@@ -73,16 +81,112 @@ describe('module entry', () => {
     expect(pairingEndpoints()).toEqual({ appUrl: DEFAULT_APP_URL, relayUrl: DEFAULT_RELAY_URL });
     f.settings.set('evenfoundryvtt.relayUrl', ' ws://10.0.0.2:8787 ');
     f.settings.set('evenfoundryvtt.appUrl', '');
+    // «Standard» ignores the two URLs; «Personalizzato» reads them.
+    expect(pairingEndpoints()).toEqual({ appUrl: DEFAULT_APP_URL, relayUrl: DEFAULT_RELAY_URL });
+    f.settings.set('evenfoundryvtt.connection', 'custom');
     expect(pairingEndpoints()).toEqual({
       appUrl: DEFAULT_APP_URL,
       relayUrl: 'ws://10.0.0.2:8787',
     });
+    f.settings.set('evenfoundryvtt.connection', 'dev');
+    expect(pairingEndpoints()).toEqual({
+      appUrl: 'http://localhost:5173/',
+      relayUrl: DEFAULT_RELAY_URL,
+    });
+  });
+
+  it('MOD-02e a module installed from the preview manifest pairs with the preview app page', async () => {
+    await load();
+    f.fire('init');
+    const { defaultEndpoints, pairingEndpoints } = await import('./settings.js');
+    (f.game.modules as { get: unknown }).get = () => ({
+      active: true,
+      manifest: 'https://github.com/Aiacos/EvenFoundryVTT/releases/download/preview/module.json',
+    });
+    const preview = 'https://aiacos.github.io/EvenFoundryVTT/preview/app/';
+    expect(pairingEndpoints().appUrl).toBe(preview);
+    expect(defaultEndpoints()).toEqual({ appUrl: preview, relayUrl: DEFAULT_RELAY_URL });
+  });
+
+  it('MOD-02f first run: old URLs get their preset, a browser without glasses gets one hint', async () => {
+    await load();
+    f.fire('init');
+    const { firstRun, pairingEndpoints } = await import('./settings.js');
+    f.settings.set('evenfoundryvtt.relayUrl', 'wss://relay.my.example');
+    await firstRun();
+    expect(f.settings.get('evenfoundryvtt.connection')).toBe('custom');
+    expect(pairingEndpoints().relayUrl).toBe('wss://relay.my.example');
+    expect(f.notifications.info).toHaveBeenCalledTimes(1);
+    expect(f.notifications.info).toHaveBeenCalledWith('evf.welcome');
+    // Second load of the same browser: nothing again, and a later choice is kept.
+    f.settings.set('evenfoundryvtt.connection', 'standard');
+    await firstRun();
+    expect(f.settings.get('evenfoundryvtt.connection')).toBe('standard');
+    expect(f.notifications.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('MOD-02g first run with defaults keeps «Standard»; glasses already paired get no hint', async () => {
+    await load();
+    f.fire('init');
+    const store = await import('./direct/pairing-store.js');
+    await store.savePairing({
+      deviceId: 'dev1',
+      room: generateRoomId(),
+      key: generateDeviceKey(),
+      actorId: 'thorin',
+      label: 'Thorin',
+      createdAt: 0,
+      lastSeenAt: null,
+      expiresAt: null,
+    });
+    const { firstRun, pairSummary } = await import('./settings.js');
+    await firstRun();
+    expect(f.settings.get('evenfoundryvtt.connection')).toBeUndefined();
+    expect(f.notifications.info).not.toHaveBeenCalled();
+    expect(pairSummary({ status: () => 'waiting' })).toBe('offline');
+    expect(pairSummary({ status: () => 'online' })).toBe('online');
+    await store.removePairing('dev1');
+    expect(pairSummary({ status: () => 'online' })).toBe('none');
+  });
+
+  it('MOD-02h «Usa Tailscale» is offered on a *.ts.net Foundry and switches the preset', async () => {
+    await load();
+    f.fire('init');
+    const { pairingEndpoints, tailnetOffered, useTailnet } = await import('./settings.js');
+    expect(tailnetOffered()).toBe(false);
+    vi.stubGlobal('location', { hostname: 'nas.tail1234.ts.net' });
+    expect(tailnetOffered()).toBe(true);
+    await useTailnet();
+    expect(tailnetOffered()).toBe(false);
+    expect(pairingEndpoints()).toEqual({
+      appUrl: DEFAULT_APP_URL,
+      relayUrl: 'wss://nas.tail1234.ts.net:8787',
+    });
+  });
+
+  it('MOD-02i the settings form and the Players list are wired at init', async () => {
+    await load();
+    f.fire('init');
+    const form = document.createElement('section');
+    form.innerHTML = `
+      <div class="form-group"><select name="evenfoundryvtt.connection"><option value="standard"></option></select></div>
+      <div class="form-group"><input name="evenfoundryvtt.appUrl"></div>`;
+    f.fire('renderSettingsConfig', {}, form);
+    expect((form.querySelectorAll('.form-group')[1] as HTMLElement).hidden).toBe(true);
+    const list = document.createElement('aside');
+    document.body.append(list);
+    f.fire('renderPlayers', {}, list);
+    const button = list.querySelector('button') as HTMLButtonElement;
+    expect(button.dataset.state).toBe('none');
+    button.remove();
+    list.remove();
   });
 
   it('MOD-02d «Ripristina predefinito» writes the production default of one endpoint', async () => {
     await load();
     f.fire('init');
     const { pairingEndpoints, resetPairingEndpoint } = await import('./settings.js');
+    f.settings.set('evenfoundryvtt.connection', 'custom');
     f.settings.set('evenfoundryvtt.appUrl', 'http://192.168.1.67:5173/');
     f.settings.set('evenfoundryvtt.relayUrl', 'ws://192.168.1.67:8787');
     await resetPairingEndpoint('appUrl');
@@ -91,6 +195,12 @@ describe('module entry', () => {
       relayUrl: 'ws://192.168.1.67:8787',
     });
     await resetPairingEndpoint('relayUrl');
+    expect(pairingEndpoints()).toEqual({ appUrl: DEFAULT_APP_URL, relayUrl: DEFAULT_RELAY_URL });
+    // Both URLs are the defaults again: the preset is «Standard».
+    expect(f.settings.get('evenfoundryvtt.connection')).toBe('standard');
+    // «Sviluppo locale» stores no URL: its notice's reset goes back to «Standard» too.
+    f.settings.set('evenfoundryvtt.connection', 'dev');
+    await resetPairingEndpoint('appUrl');
     expect(pairingEndpoints()).toEqual({ appUrl: DEFAULT_APP_URL, relayUrl: DEFAULT_RELAY_URL });
   });
 

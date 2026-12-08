@@ -282,7 +282,7 @@ interface PendingInvoke {
  * Foundry-relative path the phone cannot fetch from Pages or the `.ehpk` — is dropped, so
  * the HUD draws the class emblem instead of failing a fetch for the whole session.
  */
-export function hydrateCharacter(
+function hydrateCharacter(
   character: CharacterSnapshot,
   assets: ReadonlyMap<string, string>,
 ): CharacterSnapshot {

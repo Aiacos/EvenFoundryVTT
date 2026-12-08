@@ -7,6 +7,18 @@ Design history: [Specs.md changelog](Specs.md). Rules: [CLAUDE.md P12](CLAUDE.md
 
 ## 🚀 Unreleased
 
+- [x] Simpler setup: one **Collegamento** setting (Standard · Tailscale · Sviluppo locale ·
+      Personalizzato) instead of two addresses, an **«Occhiali G2»** button under the Players
+      list, a hint on first load, «Usa Tailscale» on a `*.ts.net` Foundry —
+      [ADR-0022](docs/architecture/0022-simple-setup.md), [specs/006](specs/006-simple-setup/spec.md)
+- [x] `pnpm start`: one menu for every developer flow, with `foundry` (browser view with your
+      Foundry) and `hub` (relay inside a tailnet); `pnpm wizard` is now `pnpm start` —
+      [`wizard.sh`](scripts/wizard.sh)
+- [x] Preview channel: a pull request labelled `preview` can be installed from a manifest URL,
+      with the app of the same commit — [`preview.yml`](.github/workflows/preview.yml)
+- [x] Repository cleanup: Spec Kit folders of superseded architectures (`specs/001…003`), a
+      dead reader function, a duplicate test file and obsolete v0.3 upgrade notes removed;
+      internal-only symbols no longer exported — [ADR-0022](docs/architecture/0022-simple-setup.md)
 - [x] Browser view: «Apri la vista occhiali nel browser» shows sheet, map and menus in a browser
       tab at the same time as the glasses (keyboard ↑ ↓ Invio Esc); `?demo=…&view=1` for the demo
       scenes — [ADR-0021](docs/architecture/0021-browser-view-of-the-hud.md), [specs/005](specs/005-browser-view/spec.md)

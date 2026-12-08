@@ -41,7 +41,7 @@ pnpm --filter @evf/g2-app build                   # → packages/g2-app/dist
 node scripts/check-relay-origin.mjs --bundle packages/g2-app/dist   # CI Gate 10 (from the repo root)
 pnpm --filter @evf/g2-app test
 pnpm --filter @evf/g2-app sim:check               # Even Hub simulator: screenshots + input + console
-pnpm wizard                                       # demo scenes on the LAN + QR for real glasses
+pnpm start --mode demo                            # demo scenes on the LAN + QR for real glasses
 pnpm dev:glasses                                  # this checkout against your Foundry (live pairing)
 ```
 

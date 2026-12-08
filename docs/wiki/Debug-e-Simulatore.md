@@ -32,24 +32,25 @@ __evf.dispatch('down')   // inietta un gesto: 'tap' | 'double' | 'up' | 'down' |
 
 `dispatch` valida l'argomento (l'input della console non è fidato) e restituisce `false` se non c'è il bridge dell'SDK Even Hub (`EvenAppBridge`, cioè fuori dalla Even App o dal simulatore).
 
-## 🧪 Occhiali veri: `pnpm wizard` e `pnpm dev:glasses`
+## 🧪 Avvio rapido: `pnpm start` e `pnpm dev:glasses`
 
-`scripts/wizard.sh` prepara tutto e mostra il QR da inquadrare con la Even Realities App:
+`pnpm start` (`scripts/wizard.sh`) è l'unico comando da ricordare: senza argomenti chiede cosa
+avviare. Per le prove sugli occhiali mostra il QR da inquadrare con la Even Realities App:
 controlla il toolchain, trova l'IP di rete e una porta libera, apre la porta nel firewall
 (chiede conferma, la richiude all'uscita), avvia l'app sulla LAN e disegna il QR ufficiale.
 
 | Comando | Cosa fa |
 |---|---|
-| `pnpm wizard` | tour degli scenari demo, cambio ogni 6 s (nessun Foundry, nessun relay) |
-| `pnpm wizard --scene combat-my-turn` | una sola schermata, per provare i gesti |
-| `pnpm wizard --mode build` | serve il bundle di produzione (`packages/g2-app/dist`, gli stessi byte del `.ehpk` e di GitHub Pages) |
-| `pnpm dev:glasses` (= `--mode live`) | collegamento vero con il **tuo** Foundry: serve l'app di questo checkout sulla LAN, controlla il relay e ne stampa il QR: inquadralo in Developer Mode, poi digita nell'app il codice che mostra **«Collega occhiali G2»** (Alt+G) — oppure `--code XXXX-XXXX-XXXX-XXXX` e basta una scansione. La pagina LAN è `http://` (non è un contesto sicuro): la cifratura usa il fallback software e la riga di avvio del telefono dice `secure no · crypto fallback`, è normale. Lascia **«Pagina dell'app occhiali (avanzato)»** al valore predefinito: il QR dell'app LAN lo stampa il terminale. Non digitare URL nel campo link manuale della Even App: tronca e mette la maiuscola |
-| `pnpm dev:glasses --local-relay` | avvia anche il relay in locale (`wrangler dev`); solo con un Foundry `http://` (una pagina `https://` non apre `ws://`) — imposta **«Relay (avanzato)»** all'indirizzo stampato |
-| `pnpm wizard --debug` | aggiunge `?debug=1` (log nella console della Developer Mode) |
+| `pnpm start --mode foundry` | prova con il **tuo** Foundry nel browser, senza occhiali: compila il modulo (lo copia in Foundry se `EVF_FOUNDRY_MODULES` indica la cartella `Data/modules`), serve l'app su `http://localhost:5173/`; in Foundry **Collegamento** = **Sviluppo locale** |
+| `pnpm start --mode hub` | relay nella tua rete Tailscale (`tailscale serve`, porta 8787): in Foundry **Collegamento** = **Tailscale** e la finestra mostra un link permanente al posto del QR |
+| `pnpm start --mode demo` | tour degli scenari demo, cambio ogni 6 s (nessun Foundry, nessun relay) |
+| `pnpm start --mode demo --scene combat-my-turn` | una sola schermata, per provare i gesti |
+| `pnpm start --mode build` | serve il bundle di produzione (`packages/g2-app/dist`, gli stessi byte del `.ehpk` e di GitHub Pages) |
+| `pnpm dev:glasses` (= `--mode live`) | collegamento vero con il **tuo** Foundry: serve l'app di questo checkout sulla LAN, controlla il relay e ne stampa il QR: inquadralo in Developer Mode, poi digita nell'app il codice che mostra **«Collega occhiali G2»** (Alt+G) — oppure `--code XXXX-XXXX-XXXX-XXXX` e basta una scansione. La pagina LAN è `http://` (non è un contesto sicuro): la cifratura usa il fallback software e la riga di avvio del telefono dice `secure no · crypto fallback`, è normale. Lascia **Collegamento** su **Standard**: il QR dell'app LAN lo stampa il terminale. Non digitare URL nel campo link manuale della Even App: tronca e mette la maiuscola |
+| `pnpm dev:glasses --local-relay` | avvia anche il relay in locale (`wrangler dev`); solo con un Foundry `http://` (una pagina `https://` non apre `ws://`) — imposta **Collegamento** = **Personalizzato** e **«Relay (avanzato)»** all'indirizzo stampato |
+| `pnpm start --mode demo --debug` | aggiunge `?debug=1` (log nella console della Developer Mode) |
 
 Il relay da solo: `pnpm --filter @evf/relay dev` (`wrangler dev` → `http://localhost:8787`).
-
-> **Hai usato `pnpm dev:glasses` della v0.3.0 o v0.3.1?** Ti faceva impostare **«Pagina dell'app occhiali (avanzato)»** a `http://<IP-LAN>:<porta>/`: da allora ogni QR di Foundry apriva quella pagina, morta appena spegnevi il server (e senza WebCrypto il codice falliva comunque). Apri *Collega occhiali G2*: in cima c'è l'avviso rosso con **«Ripristina predefinito»**. Stessa cosa per **«Relay (avanzato)»** dopo `--local-relay`.
 
 Sul telefono, la prima volta: accedi una volta a `hub.evenrealities.com/login` (l'account
 diventa sviluppatore, non c'è un interruttore), chiudi e riapri l'app, poi **Even Hub →

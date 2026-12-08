@@ -39,10 +39,7 @@ export interface FoundryMock {
  * Foundry-style update merge: nested objects merge, `-=key: null` deletes `key`
  * (foundryvtt.com/api/v13 `foundry.utils.mergeObject` semantics used by `Document#update`).
  */
-export function mergeUpdate(
-  target: Record<string, unknown>,
-  changes: Record<string, unknown>,
-): void {
+function mergeUpdate(target: Record<string, unknown>, changes: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(changes)) {
     if (key.startsWith('-=')) {
       delete target[key.slice(2)];

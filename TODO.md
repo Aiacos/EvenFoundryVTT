@@ -134,6 +134,17 @@ the release ships, move the line to [CHANGELOG.md](CHANGELOG.md) and delete it h
 - [ ] Measure all of the above on a real G2 over BLE (numbers today are desktop Node) —
       [perf audit](docs/perf/glasses-audit-2026-12-07.md)
 
+## 📦 Simple setup (ADR-0022)
+
+- [ ] Live check in Foundry: settings form hides the URL fields, «Occhiali G2» button, first-run
+      hint — [specs/006 T009](specs/006-simple-setup/tasks.md)
+- [ ] First run of the preview channel: create the label `preview`, label a pull request, install
+      from the preview manifest — [specs/006 T010](specs/006-simple-setup/tasks.md)
+- [ ] Hub mode end to end after `sudo tailscale set --operator=$USER` (also closes gate T1:
+      WebSocket through `tailscale serve`) — [specs/006 T011](specs/006-simple-setup/tasks.md)
+- [ ] Decide whether `docs/design/g2-thirds-layout.md` (superseded, only its pairing mocks
+      P01–P03 still apply) is cut down to those mocks — [`docs/design/README.md`](docs/design/README.md)
+
 ## 🧩 Plugins and web surfaces
 
 - [ ] Install the `unslop` skill (`claude plugin install unslop --marketplace heydamir/unslop`) and

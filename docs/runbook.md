@@ -199,8 +199,8 @@ pnpm --filter @evf/relay dev                                   # wrangler dev �
 CLOUDFLARE_API_TOKEN=… pnpm --filter @evf/relay deploy          # → https://evf-relay.<your-subdomain>.workers.dev
 ```
 
-Then set **Relay (advanced)** (`relayUrl`, client scope) in the module settings of the
-projector browser to `wss://…` and reload. The QR carries the override to the glasses, so
+Then, in the module settings of the projector browser, set **Connection** to **Custom** and
+**Relay (advanced)** (`relayUrl`, client scope) to `wss://…`, and reload. The QR carries the override to the glasses, so
 **pair with the QR, not the code** (the code always means the default relay). A self-hosted
 relay works only with the **sideloaded** app (developer mode → Scan QR, or `pnpm dev:glasses`):
 the Even Hub build whitelists only the default relay. An `https://` Foundry page cannot open
@@ -210,16 +210,22 @@ the Even Hub build whitelists only the default relay. An `https://` Foundry page
 
 ### Tailnet hub: a link instead of the QR (ADR-0020 Amendment 1)
 
-For a table whose phones and laptops are all on one Tailscale network. Not verified on hardware
+For a table whose phones and laptops are all on one Tailscale network. Not verified end to end
 yet (TODO.md › Tailnet link): the Serve docs do not mention WebSocket.
 
 ```bash
-pnpm --filter @evf/relay dev        # the relay on http://127.0.0.1:8787 (home server / NAS)
-tailscale serve --bg 8787           # → https://<machine>.<tailnet>.ts.net (Tailscale's certificate)
+pnpm start --mode hub               # relay on 127.0.0.1:8787 + `tailscale serve --https=8787 8787`
+                                    # → wss://<machine>.<tailnet>.ts.net:8787, until Ctrl-C
 ```
 
-1. In the module settings of your browser set **Relay (advanced)** to
-   `wss://<machine>.<tailnet>.ts.net` (an `https://` address is accepted too).
+The hub takes its own HTTPS port, so whatever the machine already serves on 443 stays. The first
+time, Tailscale may refuse with *serve config denied*: run `sudo tailscale set --operator=$USER`
+once (the wizard prints this), and HTTPS certificates must be enabled for the tailnet.
+
+1. In the module settings of your browser set **Connection** to **Tailscale**. With Foundry
+   opened on the hub machine's tailnet name nothing else is needed (the pairing window also
+   offers **Use Tailscale** by itself); otherwise set **Relay (advanced)** to
+   `wss://<machine>.<tailnet>.ts.net:8787` (an `https://` address is accepted too).
 2. Open «Collega occhiali G2»: instead of a QR it shows a link ending in
    `#relay=…&user=<your Foundry user name>`. «Copia link» and open it on the phone, in the Even
    App (sideloaded / Pages app — the store build reaches only the public relay).

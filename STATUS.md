@@ -27,17 +27,21 @@ flowchart LR
 
 `██████████████████░░` 88% (7/8) — tasks done ([tasks.md](specs/005-browser-view/tasks.md))
 
+## ✅ Simple setup (specs/006)
+
+`███████████████░░░░░` 73% (8/11) — tasks done ([tasks.md](specs/006-simple-setup/tasks.md))
+
 ## 📝 Next release
 
-`████████████████████` 100% (42/42) — unreleased lines ready ([CHANGELOG.md](CHANGELOG.md))
+`████████████████████` 100% (46/46) — unreleased lines ready ([CHANGELOG.md](CHANGELOG.md))
 
 ## 🔐 Security controls
 
-`██████████████████░░` 92% (23/25) — controls verified ([SECURITY.md](SECURITY.md))
+`███████████████████░` 93% (25/27) — controls verified ([SECURITY.md](SECURITY.md))
 
 ## 🏗️ Architecture decisions
 
-`██████████████████░░` 90% (18/20) — ADRs decided, 2 proposed ([index](docs/architecture/README.md))
+`██████████████████░░` 90% (19/21) — ADRs decided, 2 proposed ([index](docs/architecture/README.md))
 
 ## ⚡ Performance findings
 
@@ -45,7 +49,7 @@ flowchart LR
 
 ## 🧹 Open work by area
 
-51 open items in [TODO.md](TODO.md).
+55 open items in [TODO.md](TODO.md).
 
 ```mermaid
 pie showData
@@ -57,6 +61,7 @@ pie showData
     "Tailnet link" : 3
     "Review 2026-12-07" : 6
     "Performance" : 6
+    "Simple setup" : 4
     "Plugins and web surfaces" : 4
     "Next features" : 2
 ```

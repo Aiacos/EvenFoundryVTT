@@ -165,6 +165,7 @@ describe('PairG2App (opening it is pairing)', () => {
       'revoke',
       'confirmRevoke',
       'resetEndpoint',
+      'useTailnet',
     ]);
     expect(App.PARTS.main.template).toBe(PAIR_TEMPLATE);
   });
@@ -487,6 +488,52 @@ describe('PairG2App (opening it is pairing)', () => {
     await app.recheck();
     expect((await app._prepareContext()).failed).toBe(false);
     expect(app.session).not.toBeNull();
+  });
+
+  it('PA-13c «Usa Tailscale» is offered when the settings say so and shows the tailnet link', async () => {
+    let offered = true;
+    const use = vi.fn(async () => {
+      offered = false;
+      urls = { ...urls, relayUrl: 'wss://nas.tail1234.ts.net' };
+    });
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      tailnet: { offered: () => offered, use },
+    }) as unknown as AppClassLike;
+    const app = new App();
+    expect((await new (appClass())()._prepareContext()).tailnetHint).toBe(false);
+    expect((await app._prepareContext()).tailnetHint).toBe(true);
+    await (app as unknown as { useTailnet(): Promise<void> }).useTailnet();
+    expect(use).toHaveBeenCalledTimes(1);
+    const ctx = await app._prepareContext();
+    expect(ctx.tailnetHint).toBe(false);
+    expect(ctx.tailnet?.url).toContain('relay=');
+  });
+
+  it('PA-13d a failed switch to Tailscale is reported and keeps the QR', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      tailnet: {
+        offered: () => true,
+        use: async () => {
+          throw new Error('storage');
+        },
+      },
+    }) as unknown as AppClassLike;
+    const app = new App();
+    await app._onRender();
+    await (app as unknown as { useTailnet(): Promise<void> }).useTailnet();
+    expect(f.notifications.error).toHaveBeenCalledTimes(1);
+    expect(app.session).not.toBeNull();
+  });
+
+  it('PA-13e notices compare with the defaults of this build (preview app page)', async () => {
+    const preview = 'https://aiacos.github.io/EvenFoundryVTT/preview/app/';
+    urls = { ...urls, appUrl: preview };
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      defaults: () => ({ appUrl: preview, relayUrl: DEFAULT_RELAY_URL }),
+    }) as unknown as AppClassLike;
+    expect((await new App()._prepareContext()).endpointNotices).toEqual([]);
+    expect((await new (appClass())()._prepareContext()).endpointNotices).toHaveLength(1);
   });
 
   it('PA-14 non-default endpoints are flagged: plain http on the LAN is insecure, anything else custom', async () => {

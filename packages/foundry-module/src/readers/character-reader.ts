@@ -821,24 +821,3 @@ export function getCharacterSnapshot(actorId: string): CharacterSnapshot | null 
     details: extractDetails(actor),
   };
 }
-
-/**
- * Returns a list of all player characters in the active world.
- *
- * Used by `GET /v1/characters?world=` (wizard Step 3 character picker).
- * Filters to type==="character" only.
- *
- * @returns Array of { actorId, name, level } objects, sorted by name ascending.
- */
-export function listPlayerCharacters(): Array<{ actorId: string; name: string; level: number }> {
-  const actors = game.actors.contents;
-
-  return actors
-    .filter((a) => a.type === 'character')
-    .map((a) => ({
-      actorId: a.id,
-      name: a.name,
-      level: a.system.details.level,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}

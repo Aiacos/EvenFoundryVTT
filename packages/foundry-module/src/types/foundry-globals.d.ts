@@ -1261,7 +1261,9 @@ declare const game: {
    * @see packages/foundry-module/src/write-path/handlers/cast-spell.ts
    * @see https://foundryvtt.com/api/v13/classes/foundry.helpers.ModuleManagement.html
    */
-  modules: { get(id: string): { active: boolean; version?: string } | undefined };
+  modules: {
+    get(id: string): { active: boolean; version?: string; manifest?: string } | undefined;
+  };
   /**
    * The active world descriptor (`world.title` is shown on the glasses' welcome).
    *

@@ -115,7 +115,7 @@ function recordedOwner(actor: FoundryActor | null | undefined, userId: string): 
  * Classifies a token for `viewer`: `self` (the paired actor), `ally` (friendly
  * disposition or owned by the player), `enemy` (hostile), else `neutral`.
  */
-export function classifyToken(token: FoundryTokenDoc, viewer: MapViewer): TokenKind {
+function classifyToken(token: FoundryTokenDoc, viewer: MapViewer): TokenKind {
   if (token.actorId === viewer.actorId) return 'self';
   const dispositions = CONST.TOKEN_DISPOSITIONS;
   if (token.disposition === dispositions.FRIENDLY || recordedOwner(token.actor, viewer.userId)) {

@@ -104,12 +104,7 @@ const _lastPosition = new Map<string, { x: number; y: number }>();
  * @param gridDistance - Feet per grid square.
  * @returns Distance in feet, rounded to nearest integer.
  */
-export function _computeDeltaFeet(
-  dx: number,
-  dy: number,
-  gridSize: number,
-  gridDistance: number,
-): number {
+function _computeDeltaFeet(dx: number, dy: number, gridSize: number, gridDistance: number): number {
   if (gridSize === 0) return 0;
   return Math.round((Math.sqrt(dx * dx + dy * dy) / gridSize) * gridDistance);
 }

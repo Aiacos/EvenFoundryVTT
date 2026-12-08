@@ -100,3 +100,10 @@ Tick when verified; every control links its proof. Re-verify on each release.
       [`combat-reader.ts`](packages/foundry-module/src/readers/combat-reader.ts) (CMB-PRIV-3)
 - [x] Device key schema accepts exactly 32 bytes of base64url —
       [`pairing.ts`](packages/shared-protocol/src/direct/pairing.ts) (`tailnet.test.ts`)
+- [x] Preview channel: `preview.yml` runs only for branches of this repository (label `preview`
+      or manual run), publishes a pre-release that is never `latest`, and `pages.yml` builds the
+      `preview` tag with read-only repository access — only maintainers can move that tag —
+      [`preview.yml`](.github/workflows/preview.yml), [`pages.yml`](.github/workflows/pages.yml)
+- [x] Tailnet hub: `pnpm start --mode hub` binds the relay to loopback and publishes it only inside
+      the tailnet (`tailscale serve`, never Funnel), on its own port, until the command exits —
+      [`wizard.sh`](scripts/wizard.sh)

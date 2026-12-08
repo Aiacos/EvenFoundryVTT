@@ -95,6 +95,14 @@ export interface LiveItem {
 /** Resets one pairing endpoint setting to its default (module settings). */
 export type ResetEndpoint = (which: keyof PairingEndpoints) => Promise<void>;
 
+/** Optional wiring of the pairing window to the connection preset (ADR-0022). */
+export interface PairConnection {
+  /** App page + relay of «Standard» (default: production). */
+  defaults?: () => PairingEndpoints;
+  /** «Usa Tailscale»: whether to offer it now, and the switch itself. */
+  tailnet?: { offered: () => boolean; use: () => Promise<void> };
+}
+
 /** One row of the paired-devices list. */
 export interface DeviceRow {
   deviceId: string;
@@ -177,6 +185,8 @@ export interface PairContext {
   relayUrl: string;
   /** Non-default QR page / relay, each with «Ripristina predefinito» (empty: defaults). */
   endpointNotices: EndpointNoticeView[];
+  /** Foundry is opened on a tailnet name and no preset was chosen: offer «Usa Tailscale». */
+  tailnetHint: boolean;
   guide: string;
   session: SessionView | null;
   /** Tailnet link of this user (relay inside a tailnet): shown instead of a QR session. */
@@ -243,12 +253,17 @@ interface ActionTarget {
  * @param projector - this tab's projector (device status, opening/revoking channels)
  * @param endpoints - app page + relay the QR points at (module settings)
  * @param resetEndpoint - puts one of them back to its default («Ripristina predefinito»)
+ * @param connection - defaults to compare with and the «Usa Tailscale» offer (ADR-0022)
  */
 export function createPairG2App(
   projector: Projector,
   endpoints: () => PairingEndpoints,
   resetEndpoint: ResetEndpoint,
+  connection: PairConnection = {},
 ) {
+  const defaults =
+    connection.defaults ?? (() => ({ appUrl: DEFAULT_APP_URL, relayUrl: DEFAULT_RELAY_URL }));
+
   const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
   class PairG2App extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -285,6 +300,9 @@ export function createPairG2App(
         },
         resetEndpoint(this: PairG2App, _event: Event, target: ActionTarget): Promise<void> {
           return this.resetEndpoint(target.dataset.endpoint);
+        },
+        useTailnet(this: PairG2App): Promise<void> {
+          return this.useTailnet();
         },
       },
     };
@@ -371,9 +389,10 @@ export function createPairG2App(
         relayDown: this.relayOk === false,
         relayUrl,
         endpointNotices: [
-          noticeView('appUrl', appUrl, DEFAULT_APP_URL),
-          noticeView('relayUrl', relayUrl, DEFAULT_RELAY_URL),
+          noticeView('appUrl', appUrl, defaults().appUrl),
+          noticeView('relayUrl', relayUrl, defaults().relayUrl),
         ].filter((n): n is EndpointNoticeView => n !== null),
+        tailnetHint: connection.tailnet?.offered() ?? false,
         guide: GUIDE_RELAY,
         session: session === null ? null : sessionView(session, now),
         tailnet: this.tailnet,
@@ -597,6 +616,24 @@ export function createPairG2App(
       this.relayOk = null;
       this.failed = false;
       await this.autoStart();
+    }
+
+    /**
+     * «Usa Tailscale»: switches this browser to the tailnet preset and shows its link (the
+     * relay of the tailnet is checked first; unreachable = «Relay ✗» with «Ripristina
+     * predefinito»).
+     */
+    async useTailnet(): Promise<void> {
+      if (connection.tailnet === undefined) return;
+      try {
+        await connection.tailnet.use();
+      } catch (err) {
+        console.error('[EVF] could not switch to the tailnet preset', err);
+        ui.notifications?.error(game.i18n.localize('evf.pair.error.reset'));
+        return;
+      }
+      this.relayOk = null;
+      await this.newQr();
     }
 
     /**
