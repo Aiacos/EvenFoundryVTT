@@ -13,7 +13,7 @@ One bundle (`packages/g2-app/dist`), three ways to load it:
 |---|---|---|---|
 | **Even Hub package** (beta group, then store) | players | the `.ehpk` installed in the Even Realities App | **yes** (Beta/Released only) |
 | **GitHub Pages** `https://aiacos.github.io/EvenFoundryVTT/app/` | developers/testers (developer mode → Scan QR on the pairing QR) | the page the pairing QR opens | no |
-| **Vite dev server** on the LAN | development (`pnpm wizard`, `pnpm dev:glasses`) | this checkout | no |
+| **Vite dev server** on the LAN | development (`pnpm start`, `pnpm dev:glasses`) | this checkout | no |
 
 ---
 
@@ -119,7 +119,7 @@ Even Realities App's **"trial version expired"** (*"versione di prova scaduta"*)
 
 | | **QR sideload** (dev) | **`.ehpk` portal trial upload** |
 |---|---|---|
-| Tool | `pnpm wizard`, `pnpm dev:glasses`, `evenhub qr`, or the pairing QR | Even Hub developer portal |
+| Tool | `pnpm start`, `pnpm dev:glasses`, `evenhub qr`, or the pairing QR | Even Hub developer portal |
 | Loads | Vite dev server on the LAN, or the Pages `/app/` page | the packaged bundle |
 | Expiry | **none** (dies on phone lock) | **trial uploads expire** |
 
@@ -133,8 +133,8 @@ then **Even Hub → Scan QR**. A QR-loaded app stops when the phone backgrounds 
 *"some permission prompts are skipped"*.
 
 ```bash
-pnpm wizard                                  # demo HUD scenes on the LAN + QR (no Foundry)
-pnpm wizard --mode build                     # same, serving the production bundle
+pnpm start --mode demo                       # demo HUD scenes on the LAN + QR (no Foundry)
+pnpm start --mode build                      # same, serving the production bundle
 pnpm dev:glasses                             # live pairing against your Foundry (+ --local-relay)
 npx @evenrealities/evenhub-cli qr --url http://<LAN-IP>:<port>/?demo=tour   # by hand
 ```
@@ -149,9 +149,8 @@ Vite must listen on the LAN (`vite --host 0.0.0.0`; `pnpm --filter … dev -- --
 
 The LAN page is plain `http://`: not a secure context, so the channel uses its software crypto
 fallback (`packages/shared-protocol/src/direct/crypto.ts`, ADR-0019 Amendment 2) and the phone
-boot line reads `secure no · crypto fallback`. Leave the Foundry setting **Glasses app page
-(advanced)** at its default; the v0.3.0/0.3.1 wizard told you to point it at the LAN address —
-press **Restore default** in the pairing window to undo that.
+boot line reads `secure no · crypto fallback`. Leave the Foundry setting **Connection** on
+**Standard**: the wizard prints its own QR for the LAN app.
 
 ---
 

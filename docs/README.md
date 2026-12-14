@@ -42,8 +42,8 @@ document here is a projection or expansion of it.
 | Item | Link |
 |---|---|
 | Root README (GitHub landing) | [`README.md`](../README.md) |
-| Feature specs (Spec Kit) | [`specs/`](../specs/) — one folder per feature (`NNN-name/spec.md`, `plan.md`) |
-| Project constitution | [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) |
+| Feature plans | [`specs/`](../specs/) — one folder per feature (`NNN-name/spec.md`, `plan.md`) |
+| Project constitution | [`architecture/CONSTITUTION.md`](architecture/CONSTITUTION.md) |
 | Releases | [GitHub Releases](https://github.com/Aiacos/EvenFoundryVTT/releases) — module zip + `module.json` + `.ehpk`; last bridge-era release v0.1.55 |
 
 ---

@@ -260,6 +260,17 @@
   user-select: all;
 }
 
+.evf-pair__link {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--evf-rule);
+  border-radius: var(--evf-radius);
+  background: transparent;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .evf-pair__code-value span + span::before {
   content: "-";
   margin-right: 0.2rem;
@@ -488,4 +499,51 @@
   .evf-pair__pickers {
     grid-template-columns: 1fr;
   }
+}
+
+/* «Apri la vista nel browser» (ADR-0021): a plain link, secondary to the QR. */
+.evf-pair__view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.evf-pair__notice--info {
+  --evf-tone: var(--color-level-info, #2a5d9f);
+}
+
+/* ── «Occhiali G2» button under the Players list (src/direct/players-button.ts) ── */
+
+.evf-pair-button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0.3rem 0.6rem;
+  pointer-events: all;
+}
+
+.evf-pair-button > span:first-of-type {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.evf-pair-button__dot {
+  flex: 0 0 auto;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+
+.evf-pair-button[data-state="none"] .evf-pair-button__dot {
+  display: none;
+}
+
+.evf-pair-button[data-state="online"] .evf-pair-button__dot {
+  border-color: var(--color-level-success, #2f7d4a);
+  background: var(--color-level-success, #2f7d4a);
 }

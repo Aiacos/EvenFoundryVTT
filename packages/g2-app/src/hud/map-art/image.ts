@@ -31,8 +31,13 @@ export type ArtState =
   | { state: 'ready'; image: ArtImage }
   | { state: 'failed' };
 
-/** Entries kept: one background, the tiles and the distinct token pictures of a scene. */
-const MAX_ENTRIES = 64;
+/**
+ * Entries kept: one background, the tiles and the distinct token pictures of a scene. Above
+ * the number of pictures the session keeps (`ASSETS_MAX`, 128): a cache smaller than the
+ * scene evicts, on every render, an entry the same render needs — each lookup then starts a
+ * decode, each decode settles into a render, and the background is never ready.
+ */
+export const ART_CACHE_MAX = 192;
 
 /** LRU of decoded scene-art pictures keyed by URL and size. */
 export class ArtCache {
@@ -58,7 +63,7 @@ export class ArtCache {
     }
     const loading: ArtState = { state: 'loading' };
     this.entries.set(key, loading);
-    while (this.entries.size > MAX_ENTRIES) {
+    while (this.entries.size > ART_CACHE_MAX) {
       const oldest = this.entries.keys().next().value;
       if (oldest === undefined) break;
       this.entries.delete(oldest);

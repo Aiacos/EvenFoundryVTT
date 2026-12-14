@@ -66,7 +66,7 @@ export function isSendableCloseCode(code: number): boolean {
 }
 
 /** Encodes a relay control frame. */
-export function controlFrame(event: RelayEvent): string {
+function controlFrame(event: RelayEvent): string {
   return JSON.stringify({ relay: event });
 }
 

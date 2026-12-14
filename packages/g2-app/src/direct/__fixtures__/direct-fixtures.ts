@@ -23,7 +23,7 @@ import type { Credentials, KeyValueStorage } from '../credentials.js';
 import type { OpenRelay, RelayLink } from '../relay-client.js';
 
 /** Foundry user id of the projecting player (action results name it). */
-export const USER_ID = 'aB3dE5fG7hI9jK1l';
+const USER_ID = 'aB3dE5fG7hI9jK1l';
 
 /** Fresh QR-style credentials. */
 export function makeCredentials(overrides: Partial<Credentials> = {}): Credentials {

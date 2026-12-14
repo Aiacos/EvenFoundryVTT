@@ -1,0 +1,96 @@
+# Preview channel (ADR-0022) — try a branch in Foundry without building anything locally.
+#
+# Publishes the module of a pull request as the rolling pre-release `preview`:
+#   https://github.com/Aiacos/EvenFoundryVTT/releases/download/preview/module.json
+# and asks pages.yml to publish the glasses app of the same commit under /preview/app/.
+# A module installed from that manifest opens the preview app page by itself
+# (packages/foundry-module/src/direct/connection.ts) and updates from the same channel.
+#
+# Runs for a pull request of this repository that carries the label `preview` (add the
+# label, then every push refreshes the build), or by hand:
+#   gh workflow run preview.yml --ref <branch>
+# One preview at a time: the last run wins. `releases/latest` is never touched.
+name: Preview
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # Branches of this repository only: the job writes a release and starts the Pages build.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'preview'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the `preview` pre-release and its tag
+      actions: write # start pages.yml
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build the Foundry module
+        run: pnpm --filter @evf/foundry-module build
+
+      # `<package version>-preview.<run number>`: Foundry's isNewerVersion compares the last
+      # part as a number, so every run is an update of the one before (checked on 14.371).
+      - name: Stamp module.json for the preview channel
+        working-directory: packages/foundry-module
+        env:
+          DOWNLOAD: https://github.com/${{ github.repository }}/releases/download/preview/evenfoundryvtt.zip
+          MANIFEST: https://github.com/${{ github.repository }}/releases/download/preview/module.json
+        run: |
+          VERSION="$(node -p "require('./package.json').version")-preview.${{ github.run_number }}"
+          export VERSION
+          node ../../scripts/stamp-module.mjs
+
+      - name: Assemble and zip the module
+        working-directory: packages/foundry-module
+        run: |
+          mkdir -p release-tree
+          cp module.json release-tree/
+          cp -R dist lang templates styles release-tree/
+          node ../../scripts/check-module-assets.mjs release-tree
+          (cd release-tree && zip -qr ../evenfoundryvtt.zip . -x "*.map")
+
+      - name: Publish the `preview` pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Rolling: the release and its tag are recreated on this commit.
+          gh release delete preview --cleanup-tag --yes 2>/dev/null || true
+          gh release create preview \
+            --prerelease --latest=false --target "$SHA" \
+            --title "Preview" \
+            --notes "Rolling test build of \`${SHA}\`. Not a release: install it only to try a branch. Manifest: https://github.com/${{ github.repository }}/releases/download/preview/module.json" \
+            packages/foundry-module/module.json \
+            packages/foundry-module/evenfoundryvtt.zip
+
+      - name: Publish the preview glasses app (pages.yml builds the `preview` tag)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run pages.yml --ref main
+          echo "::notice title=Preview ready::Manifest → https://github.com/${{ github.repository }}/releases/download/preview/module.json (app page under /preview/app/ once Pages has deployed)"
