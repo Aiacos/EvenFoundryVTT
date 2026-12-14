@@ -1,5 +1,27 @@
 # @evf/g2-app
 
+## 0.5.0
+
+### Minor Changes
+
+- 075c5e8: Browser view of the HUD (ADR-0021): the app opened with `?view=1` draws sheet, map and menus in the page and takes ↑ ↓ Enter Esc as the R1 gestures; the pairing window offers «Apri la vista occhiali nel browser» (QR flow and tailnet link, where the view has its own room), so a browser tab and the glasses are connected at the same time. `?demo=…&view=1` shows the demo scenes without glasses.
+- 075c5e8: Tailnet link (ADR-0020 Amendment 1): when the relay setting is a Tailscale address, «Collega occhiali G2» shows a link `#relay=…&user=<Foundry user>` that never expires instead of the QR. Room and key derive from the hub and the user name on both sides; refused for any address outside a tailnet.
+
+### Patch Changes
+
+- 481133d: Glasses → Foundry frames now leave in call order: sealing is async, so a later frame could overtake an earlier one (e.g. two quick actions arriving swapped). Same per-device queue the Foundry projector already used.
+- 75253a7: HUD over BLE: an image tile identical to the one in flight is never sent twice; the 100 ms image gap is measured from the end of the previous send; a timed-out bridge call keeps the queue blocked until it settles (30 s hard cap); a page placement that throws or times out is retried instead of switching to the full-screen fallback for good; the tick and image pipeline pause on FOREGROUND_EXIT / ABNORMAL_EXIT; device settings are mirrored into the Even Hub SDK key-value store like the credentials.
+- c987462: Glasses HUD design fixes (Impeccable critique 2026-10-31): the reaction prompt names the reaction with its countdown in the title, shows only the weapon per row, flags the header chip «▲ REAZIONE» and ignores a reflex double-tap in its first second; full-screen failures lead with the cause, mark the stuck step ✗ and end with the remedy, never printing «-»; long lists show ▲/▼ row cues and their position; the result puts «d20 16 +6 = 22 · COLPITO» on one line with action → target in the title; targets show enemy health; frozen data is dimmed harder under a «■ CONGELATO» chip; «Vantaggio» is a row of Actions; death saves say what is left; concentration shrinks to its hourglass before another condition chip is cut; «Occhiali usati da un'altra app».
+- 0b01cce: Phone page (Impeccable critique): buttons use the page font (the `font` shorthand was invalid); a waiting step «In attesa di Foundry…» with the code countdown and «Annulla» replaces the offline P02 until the first welcome; secondary text and placeholder meet WCAG AA in light and dark; «Pausa» / «Riprendi» replace «Disconnetti» (Foundry's revoke) and «Dimentica associazione» asks first; P02 opens with a summary («Tutto ok: puoi mettere via il telefono»), puts «Collega di nuovo» first with one primary action when offline, hides empty rows, keeps settings in «Preferenze» with a short explanation of the map options; the code field groups 4-4-4-4 as you type, links its error with `aria-invalid` / `aria-describedby`, and the document language follows the UI; 44 px disclosures and checkboxes; the retry countdown is no longer re-announced; the boot line moved under «Diagnostica».
+- dd43dbf: The character portrait shows on the glasses: the projector sends `actor.img` / the prototype token as `asset` pictures (144 px) and the glasses resolve them, instead of fetching a Foundry-relative path that the phone (GitHub Pages / `.ehpk`) could never load — the HUD used to fall back to the class emblem for the whole session.
+- 075c5e8: Review fixes: live chat lines reach the glasses' log; spell slots, resources, item uses and conditions update as they change; the tracker clears when the encounter ends; an enemy's concentration stays with the GM; audit messages keep device-supplied text out of their HTML; the pairing window no longer loops on a failing start and accepts an `https://` relay address; the menu cursor follows its entry; a roll request survives a reaction prompt; «Annulla» keeps a confirmed pairing; «Pausa» survives a phone unlock; stale updates are dropped; the map art cache holds a whole scene; device keys must be exactly 32 bytes.
+- Updated dependencies [075c5e8]
+- Updated dependencies [dea350d]
+- Updated dependencies [8a0c69b]
+- Updated dependencies [075c5e8]
+- Updated dependencies [075c5e8]
+  - @evf/shared-protocol@0.5.0
+
 ## 0.4.4
 
 ### Patch Changes
