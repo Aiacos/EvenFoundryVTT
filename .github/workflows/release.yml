@@ -134,10 +134,9 @@ jobs:
             -f "output[title]=quality-gates (release pipeline)" \
             -f "output[summary]=Verified by the reusable CI workflow in release run ${{ github.run_id }}."
 
+      # A full checkout: after a sparse one, the checkout of main below left the work tree
+      # without `.nvmrc` and setup-node failed (release run 49374933758, v0.4.0).
       - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/merge-when-ready.sh
-          sparse-checkout-cone-mode: false
 
       - name: Merge the verified Version Packages PR
         run: |
