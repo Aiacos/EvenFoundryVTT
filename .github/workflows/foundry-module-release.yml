@@ -60,7 +60,9 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          # pnpm cache is handled by pnpm/action-setup below
+          # setup-node v5 turns the package-manager cache on by itself and then needs pnpm on
+          # PATH, which corepack installs only in the next step (release run 49376452578).
+          package-manager-cache: false
 
       - name: Setup pnpm via corepack
         run: |
