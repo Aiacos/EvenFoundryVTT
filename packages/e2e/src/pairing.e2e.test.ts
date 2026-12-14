@@ -296,6 +296,8 @@ function stubBrowser(): void {
     },
   });
   vi.stubGlobal('window', { location: { origin: 'https://evf.forge-vtt.com' } });
+  // No Players list in this harness: the «Occhiali G2» button is never mounted.
+  vi.stubGlobal('document', { getElementById: () => null });
   vi.stubGlobal('ChatMessage', { create: chatCreate });
   vi.stubGlobal('WebSocket', TracedSocket);
   // Same-origin scene art: the projector tab fetches it from Foundry.
@@ -386,7 +388,8 @@ interface Tab {
 
 /**
  * Opens a Foundry tab of the player's browser: installs the globals, imports a FRESH
- * module instance, runs its `init` hook and `startProjector()` (the `ready` hook's work).
+ * module instance, runs its `init` hook, then the `ready` hook's work: `firstRun()` (a relay
+ * set by hand selects the «Personalizzato» connection, ADR-0022) and `startProjector()`.
  *
  * @param persisted - client settings of this browser from an earlier tab (reload)
  */
@@ -407,7 +410,9 @@ async function openTab(persisted: Map<string, unknown> | null, relay: string): P
   stubBrowser();
   vi.resetModules();
   const mod = await import('@evf/foundry-module/src/module.js');
+  const { firstRun } = await import('@evf/foundry-module/src/settings.js');
   f.fire('init');
+  await firstRun();
   await mod.startProjector();
   rec('tab', 'ready', `${listPairings().length} pairing(s) in this browser`);
   const current = () => instances.get('evf-pair-g2') as PairWindow | undefined;
