@@ -1,5 +1,17 @@
 # @evf/validation-harness
 
+## 0.3.4
+
+### Patch Changes
+
+- 9b8a0ee: `validate:all:skip-hardware` no longer waits 60 s for a live Foundry, writes no evidence file into `docs/perf/`, exits 0 and reports honest counts.
+- Updated dependencies [075c5e8]
+- Updated dependencies [dea350d]
+- Updated dependencies [8a0c69b]
+- Updated dependencies [075c5e8]
+- Updated dependencies [075c5e8]
+  - @evf/shared-protocol@0.5.0
+
 ## 0.3.3
 
 ### Patch Changes
