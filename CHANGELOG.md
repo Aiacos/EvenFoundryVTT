@@ -7,6 +7,9 @@ Design history: [Specs.md changelog](Specs.md). Rules: [CLAUDE.md P12](CLAUDE.md
 
 ## 🚀 Unreleased
 
+- [x] A development relay on this machine (`ws://127.0.0.1…`) pairs with the QR again: the
+      permanent link shows only with **Collegamento** = **Tailscale** —
+      [`PairG2App.ts`](packages/foundry-module/src/direct/PairG2App.ts)
 - [x] CI runs on the pinned `ubuntu-24.04` image: `ubuntu-latest` moved to 26.04, where the
       pinned Playwright cannot install Chromium — [`ci.yml`](.github/workflows/ci.yml)
 - [x] Simpler setup: one **Collegamento** setting (Standard · Tailscale · Sviluppo locale ·

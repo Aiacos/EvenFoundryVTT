@@ -65,6 +65,10 @@ describe('connection preset', () => {
     expect(legacyPreset({ ...defaults, appUrl: 'http://192.168.1.5:5173/' })).toBe('custom');
     expect(legacyPreset({ ...defaults, relayUrl: 'ws://192.168.1.5:8787' })).toBe('custom');
     expect(legacyPreset({ ...defaults, relayUrl: 'https://hub.tail1234.ts.net/' })).toBe('tailnet');
+    expect(legacyPreset({ ...defaults, relayUrl: 'ws://100.64.0.7:8787' })).toBe('tailnet');
+    // A development relay on this machine keeps pairing with the QR.
+    expect(legacyPreset({ ...defaults, relayUrl: 'ws://127.0.0.1:8799' })).toBe('custom');
+    expect(legacyPreset({ ...defaults, relayUrl: 'http://localhost:8787/' })).toBe('custom');
   });
 
   it('CN-08 toPreset narrows a stored value; fieldsOf lists the URL fields a preset reads', () => {

@@ -696,6 +696,28 @@ describe('endpointNotice', () => {
 describe('tailnet link (ADR-0020 Amendment 1)', () => {
   const HUB = 'wss://evf-hub.tail1234.ts.net';
 
+  it('PA-19b regression: a development relay on loopback pairs with the QR unless «Tailscale» is chosen', async () => {
+    urls = { ...DEFAULTS, relayUrl: 'ws://127.0.0.1:8799' };
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      link: () => false,
+    }) as unknown as AppClassLike;
+    const qr = new App();
+    await qr._onRender();
+    expect(qr.tailnet).toBeNull();
+    expect(qr.session?.url).toContain('&relay=ws://127.0.0.1:8799');
+  });
+
+  it('PA-19c the same loopback relay with «Tailscale» chosen shows the link (development)', async () => {
+    urls = { ...DEFAULTS, relayUrl: 'ws://127.0.0.1:8799' };
+    const App = createPairG2App(projector as unknown as Projector, endpoints, resetEndpoint, {
+      link: () => true,
+    }) as unknown as AppClassLike;
+    const linked = new App();
+    await linked._onRender();
+    expect(linked.session).toBeNull();
+    expect(linked.tailnet?.url).toContain('#relay=ws://127.0.0.1:8799');
+  });
+
   it("PA-19 a relay inside a tailnet shows this user's link instead of a QR session", async () => {
     urls = { ...DEFAULTS, relayUrl: HUB };
     const app = new (appClass())();

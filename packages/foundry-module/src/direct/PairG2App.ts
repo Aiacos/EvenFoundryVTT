@@ -101,6 +101,12 @@ export interface PairConnection {
   defaults?: () => PairingEndpoints;
   /** «Usa Tailscale»: whether to offer it now, and the switch itself. */
   tailnet?: { offered: () => boolean; use: () => Promise<void> };
+  /**
+   * Whether the «Tailscale» connection is chosen: only then a relay on a tailnet host shows
+   * the permanent link. Otherwise (a local development relay on loopback, «Personalizzato»)
+   * the window pairs with the QR. Default: chosen.
+   */
+  link?: () => boolean;
 }
 
 /** One row of the paired-devices list. */
@@ -493,7 +499,7 @@ export function createPairG2App(
           }
         }
         if (!this.relayOk) return;
-        if (isTailnetHost(endpoints().relayUrl)) {
+        if ((connection.link?.() ?? true) && isTailnetHost(endpoints().relayUrl)) {
           this.tailnet = await startTailnetPairing(actor, endpoints());
           // Another character on the same link: the open channel holds the old one.
           for (const id of [this.tailnet.deviceId, this.tailnet.viewDeviceId]) {

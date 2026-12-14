@@ -99,14 +99,22 @@ export function resolveEndpoints(
   }
 }
 
+/** Whether `relay` is on this machine (`localhost`, `127.x.x.x`). */
+function isLoopback(relay: string): boolean {
+  return /^[a-z]+:\/\/(localhost|127(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(relay);
+}
+
 /**
  * Preset of a browser that set the two URLs before presets existed: `tailnet` for a
- * tailnet relay, `custom` for any other non-default value, `standard` otherwise.
+ * tailnet relay, `custom` for any other non-default value (a development relay on loopback
+ * included: it pairs with the QR, as it did before), `standard` otherwise.
  */
 export function legacyPreset(stored: PairingEndpoints): ConnectionPreset {
   const trim = (url: string): string => url.replace(/\/+$/, '');
   const relay = normalizeRelayUrl(stored.relayUrl);
-  if (trim(relay) !== trim(DEFAULT_RELAY_URL)) return isTailnetHost(relay) ? 'tailnet' : 'custom';
+  if (trim(relay) !== trim(DEFAULT_RELAY_URL)) {
+    return isTailnetHost(relay) && !isLoopback(relay) ? 'tailnet' : 'custom';
+  }
   return trim(stored.appUrl) === trim(DEFAULT_APP_URL) ? 'standard' : 'custom';
 }
 

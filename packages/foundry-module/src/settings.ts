@@ -213,6 +213,7 @@ export function registerSettings(projector: Projector): void {
   const PairG2App = createPairG2App(projector, pairingEndpoints, resetPairingEndpoint, {
     defaults: defaultEndpoints,
     tailnet: { offered: tailnetOffered, use: useTailnet },
+    link: () => connectionPreset() === 'tailnet',
   });
   game.settings.registerMenu(MODULE_ID, 'pairG2', {
     name: 'evf.settings.pair_button',
