@@ -804,7 +804,8 @@ export function getCharacterSnapshot(actorId: string): CharacterSnapshot | null 
     // any actor with no temporary HP.
     tempHp: hp.temp ?? 0,
     ac: ac.value,
-    level: actor.system.details.level,
+    // A character without a class yet is level 0 in dnd5e; the snapshot schema starts at 1.
+    level: Math.max(1, actor.system.details.level),
     conditions,
     exhaustion: actor.system.attributes.exhaustion,
     death,
@@ -819,25 +820,4 @@ export function getCharacterSnapshot(actorId: string): CharacterSnapshot | null 
     ...tokenField,
     details: extractDetails(actor),
   };
-}
-
-/**
- * Returns a list of all player characters in the active world.
- *
- * Used by `GET /v1/characters?world=` (wizard Step 3 character picker).
- * Filters to type==="character" only.
- *
- * @returns Array of { actorId, name, level } objects, sorted by name ascending.
- */
-export function listPlayerCharacters(): Array<{ actorId: string; name: string; level: number }> {
-  const actors = game.actors.contents;
-
-  return actors
-    .filter((a) => a.type === 'character')
-    .map((a) => ({
-      actorId: a.id,
-      name: a.name,
-      level: a.system.details.level,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 }

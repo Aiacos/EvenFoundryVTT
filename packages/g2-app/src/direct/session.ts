@@ -49,6 +49,7 @@ import {
   type AppMessage,
   ASSET_REF_PREFIX,
   CHARACTER_DELTA_TYPE,
+  type CharacterSnapshot,
   CharacterSnapshotSchema,
   COMBAT_STATE_DELTA_TYPE,
   COMBAT_TARGETS_DELTA_TYPE,
@@ -276,6 +277,30 @@ interface PendingInvoke {
 }
 
 /**
+ * Resolves the character's portrait / token art: `evf-asset:<id>` → the received picture,
+ * an absolute `http(s):` / `data:` URL is kept (older projectors), anything else — a
+ * Foundry-relative path the phone cannot fetch from Pages or the `.ehpk` — is dropped, so
+ * the HUD draws the class emblem instead of failing a fetch for the whole session.
+ */
+function hydrateCharacter(
+  character: CharacterSnapshot,
+  assets: ReadonlyMap<string, string>,
+): CharacterSnapshot {
+  const resolve = (url: string): string | undefined => {
+    if (url.startsWith(ASSET_REF_PREFIX)) return assets.get(url.slice(ASSET_REF_PREFIX.length));
+    return /^(https?:|data:)/i.test(url) ? url : undefined;
+  };
+  const { portrait, token, ...rest } = character;
+  const portraitUrl = portrait === undefined ? undefined : resolve(portrait.url);
+  const tokenUrl = token === undefined ? undefined : resolve(token.url);
+  return {
+    ...rest,
+    ...(portraitUrl !== undefined ? { portrait: { url: portraitUrl } } : {}),
+    ...(tokenUrl !== undefined ? { token: { url: tokenUrl } } : {}),
+  };
+}
+
+/**
  * Replaces `evf-asset:<id>` references with the pictures received in `asset` messages;
  * a picture not received (yet) is dropped (the phone then draws the schematic map).
  */
@@ -315,10 +340,17 @@ export class DirectSession implements AppActions {
   private attempt = 0;
   private link: RelayLink | null = null;
   private key: DeviceKey | null = null;
+  /** Tail of the outbound queue: frames are sealed and sent one at a time, in call order. */
+  private outbox: Promise<void> = Promise.resolve();
   private welcomed = false;
   /** Every `hello` of the current link: the `welcome` may answer any of them. */
   private readonly helloRids = new Set<string>();
   private lastSeq = -1;
+  /**
+   * The player stopped the link («Pausa») or another instance took the pairing: a
+   * foreground event must not resume it — only «Riprendi» / «Riconnetti» or a new pairing do.
+   */
+  private held = false;
   private inbox: Promise<void> = Promise.resolve();
 
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -365,7 +397,12 @@ export class DirectSession implements AppActions {
    * connects with whatever is stored, or shows `unpaired` (S10 / P03).
    */
   async start(fragment: Credentials | null = null): Promise<void> {
-    if (fragment !== null) await this.adopt(fragment, 'link');
+    if (fragment !== null) {
+      const adopted = await this.adopt(fragment, 'link');
+      // A spent link arriving on the open page (`hashchange`) must not tear down the
+      // healthy connection and refetch everything.
+      if (!adopted && this.link !== null) return;
+    }
     await this.connect();
   }
 
@@ -389,7 +426,7 @@ export class DirectSession implements AppActions {
     if (state === 'legacy') {
       this.record('warn', 'legacy #evf= pairing link: the Foundry module is older than v0.13.0');
     } else if (state === 'invalid') {
-      this.record('warn', 'pairing link without a valid 16-char code');
+      this.record('warn', 'pairing link without a valid code or tailnet relay + user');
     } else {
       this.emitInfo();
     }
@@ -406,6 +443,7 @@ export class DirectSession implements AppActions {
 
   /** {@inheritDoc AppActions.reconnect} — resets backoff and connects now. */
   reconnect(): void {
+    this.held = false;
     this.attempt = 0;
     void this.connect();
   }
@@ -413,6 +451,7 @@ export class DirectSession implements AppActions {
   /** Stops the connection without forgetting credentials (P02 "Disconnetti"). */
   disconnect(): void {
     if (!this.isPaired()) return;
+    this.held = true;
     this.close();
     this.setConnection({ status: 'offline', ...identityOf(this.store.get().connection) });
   }
@@ -430,7 +469,7 @@ export class DirectSession implements AppActions {
    * `background`), enter reconnects immediately.
    */
   onForeground(enter: boolean): void {
-    if (!this.isPaired()) return;
+    if (!this.isPaired() || this.held) return;
     if (enter) {
       if (this.store.get().connection.status !== 'online') this.reconnect();
       return;
@@ -811,6 +850,7 @@ export class DirectSession implements AppActions {
       'error',
       'replaced: another instance of the app took this pairing (relay close 4000) — Reconnect takes it back',
     );
+    this.held = true;
     this.close();
     this.setConnection({
       ...identityOf(this.store.get().connection),
@@ -856,26 +896,50 @@ export class DirectSession implements AppActions {
    */
   private async expireCode(): Promise<void> {
     this.pendingTimer = null;
+    await this.dropPendingCode('expired');
+  }
+
+  /**
+   * «Annulla» on the phone's waiting step: the pending code is dropped at once, exactly like
+   * an expiry (spent, the replaced pairing comes back) but without the error notice — never
+   * {@link forget}, which would also lose the pairing the code was about to replace.
+   */
+  async cancelPendingCode(): Promise<void> {
+    this.disarmPendingExpiry();
+    await this.dropPendingCode('cancelled');
+  }
+
+  private async dropPendingCode(why: 'expired' | 'cancelled'): Promise<void> {
     const credentials = this.deps.credentials;
     const pending = await credentials.load();
-    this.close();
     this.codePending = false;
+    // Nothing is pending any more — the code was answered and rotated meanwhile, or this is
+    // a second tap on «Annulla»: the stored pairing is a confirmed one and must survive.
+    if (pending?.pendingSince === undefined) return;
+    this.close();
     if (pending?.from !== undefined) await credentials.markSpent(pending.from);
     if (pending?.fallback !== undefined) {
       this.record(
-        'error',
-        'code-unanswered: no answer to the pairing code within 5 min — the previous pairing is restored',
+        why === 'cancelled' ? 'warn' : 'error',
+        why === 'cancelled'
+          ? 'pairing code cancelled on the phone — the previous pairing is restored'
+          : 'code-unanswered: no answer to the pairing code within 5 min — the previous pairing is restored',
       );
       await credentials.save(pending.fallback);
       this.attempt = 0;
       await this.connect();
       return;
     }
+    await credentials.clear();
+    if (why === 'cancelled') {
+      this.record('warn', 'pairing code cancelled on the phone');
+      this.clearData({ status: 'unpaired' });
+      return;
+    }
     this.record(
       'error',
       'code-unanswered: no answer to the pairing code within 5 min (expired, cancelled or already used)',
     );
-    await credentials.clear();
     this.clearData({ status: 'unpaired', notice: 'code-unanswered' });
   }
 
@@ -971,6 +1035,9 @@ export class DirectSession implements AppActions {
     epoch: number,
   ): Promise<void> {
     if (!this.helloRids.has(msg.rid)) return;
+    // The projector numbers deltas per channel and starts again from 1 when its tab reloads
+    // (this link survives that): every answered `hello` starts a new sequence.
+    this.lastSeq = -1;
     if (this.welcomed) {
       // The answer to a `hello` said again on `peer-up`: the projector's push follows it.
       this.helloRids.delete(msg.rid);
@@ -1023,9 +1090,13 @@ export class DirectSession implements AppActions {
       return;
     }
     const value =
-      topic === 'map' && parsed.data !== null
-        ? hydrateMap(parsed.data as MapSnapshot, this.assets)
-        : parsed.data;
+      parsed.data === null
+        ? null
+        : topic === 'map'
+          ? hydrateMap(parsed.data as MapSnapshot, this.assets)
+          : topic === 'character'
+            ? hydrateCharacter(parsed.data as CharacterSnapshot, this.assets)
+            : parsed.data;
     this.store.update({
       [topic]: value,
       ...(topic === 'combat' && parsed.data === null ? NO_TURN_STATE : {}),
@@ -1038,6 +1109,12 @@ export class DirectSession implements AppActions {
   }
 
   private onDelta(seq: number, topic: string, data: unknown): void {
+    if (this.lastSeq >= 0 && seq <= this.lastSeq) {
+      // A frame delivered twice or late (the envelope's 120 s window allows a replay): an
+      // old reaction prompt or stale hit points must not come back.
+      this.record('warn', `stale delta ${seq} (last ${this.lastSeq}) dropped`);
+      return;
+    }
     if (this.lastSeq >= 0 && seq > this.lastSeq + 1) {
       this.record('warn', `delta gap ${this.lastSeq}→${seq}: resync`);
       for (const t of SNAPSHOT_TOPICS) this.scheduleRefresh(t);
@@ -1050,7 +1127,9 @@ export class DirectSession implements AppActions {
     }
     switch (topic) {
       case CHARACTER_DELTA_TYPE:
-        this.applyDelta(topic, CharacterSnapshotSchema, data, (character) => ({ character }));
+        this.applyDelta(topic, CharacterSnapshotSchema, data, (character) => ({
+          character: hydrateCharacter(character, this.assets),
+        }));
         break;
       case COMBAT_TURN_DELTA_TYPE:
       case COMBAT_STATE_DELTA_TYPE:
@@ -1107,15 +1186,24 @@ export class DirectSession implements AppActions {
 
   // ─── Outbound & helpers ──────────────────────────────────────────────────
 
+  /**
+   * Seals and sends `message` **in call order**: sealing is async (WebCrypto), so without
+   * this queue a later, faster seal could overtake an earlier one (an `invoke` before the
+   * `hello`, requests out of order). Mirrors the projector's per-device outbox. A failed
+   * seal is recorded and does not block the frames queued after it.
+   */
   private send(message: AppMessage): void {
     const link = this.link;
     const key = this.key;
     if (link === null || key === null) return;
-    seal(key, GLASSES_ADDRESS, PROJECTOR_ADDRESS, message, this.now()).then(
-      (env) => {
-        if (!link.send(env)) this.record('warn', `${message.t} dropped: relay link closed`);
-      },
-      (error: unknown) => this.record('error', `seal failed: ${String(error)}`),
+    const sentAt = this.now();
+    this.outbox = this.outbox.then(() =>
+      seal(key, GLASSES_ADDRESS, PROJECTOR_ADDRESS, message, sentAt).then(
+        (env) => {
+          if (!link.send(env)) this.record('warn', `${message.t} dropped: relay link closed`);
+        },
+        (error: unknown) => this.record('error', `seal failed: ${String(error)}`),
+      ),
     );
   }
 
@@ -1167,6 +1255,7 @@ export class DirectSession implements AppActions {
 
   private clearData(connection: ConnectionState): void {
     this.key = null;
+    this.assets.clear();
     this.store.update({
       connection,
       character: null,
@@ -1175,6 +1264,7 @@ export class DirectSession implements AppActions {
       log: null,
       reaction: null,
       lastResult: null,
+      rollRequest: null,
       ...NO_TURN_STATE,
     });
   }

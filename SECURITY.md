@@ -32,6 +32,11 @@ not open a public issue for security problems. Expect a first answer within a we
   AES table lookups may leak cache timings (noble README §Constant-timeness) — accepted for
   plain-http pages only. The cure53 audits covered earlier noble releases (ciphers v1.0.0, Sep 2024;
   hashes, Jan 2022), not the pinned 2.4.0.
+- Tailnet link ([ADR-0020 Amendment 1](docs/architecture/0020-project-tailnet-replaces-relay.md)):
+  room and key derive from the hub address and the Foundry user name, so they are **not secret**.
+  The tailnet is the only boundary: anyone on it who knows a user name can connect as that user's
+  glasses (and see or act on that user's characters). Use it only on a tailnet whose members you
+  trust; the public relay never accepts it.
 - Closing the pairing window does **not** cancel a shown QR / code: it stays redeemable until it
   expires (`PAIRING_TTL_MS`, 5 min) or is used. A QR that others may have seen (shared screen,
   stream, photo) must be killed with «Annulla QR» (or «Nuovo QR»).
@@ -42,6 +47,10 @@ Tick when verified; every control links its proof. Re-verify on each release.
 
 - [x] Sealed envelopes: AES-256-GCM, AAD `from>to`, 120 s anti-replay —
       [`envelope.ts`](packages/shared-protocol/src/direct/envelope.ts)
+- [x] Replayed `invoke` runs once: the idempotency cache keeps each `rid` for 2 × the 120 s
+      envelope window — [`idempotency-cache.ts`](packages/foundry-module/src/write-path/idempotency-cache.ts)
+- [x] Every sealed frame fits the relay's 1 MiB limit (`ASSET_DATA_MAX`, oversized pictures
+      dropped) — [`messages.ts`](packages/shared-protocol/src/direct/messages.ts), [`map-assets.ts`](packages/foundry-module/src/direct/map-assets.ts)
 - [x] Crypto without WebCrypto (http pages): AES-256-GCM / HKDF-SHA256 / SHA-256 from the audited
       noble libs (cure53), exact pins `@noble/ciphers` 2.4.0 + `@noble/hashes` 2.4.0, lazily loaded
       only when `crypto.subtle` is missing, byte-identical to WebCrypto —
@@ -65,10 +74,36 @@ Tick when verified; every control links its proof. Re-verify on each release.
       [`phone-page.ts`](packages/g2-app/src/phone/phone-page.ts)
 - [x] Relay limits: 1 MiB frames, 60 frames/s, one socket per role, 128-bit rooms —
       [`packages/relay`](packages/relay/README.md)
-- [x] Live ownership check + audit on denial — [`ownership.ts`](packages/foundry-module/src/direct/ownership.ts)
+- [x] Live ownership check + audit on denial, via Foundry's `testUserPermission` (an explicit lower
+      per-user level beats an OWNER default) — [`ownership.ts`](packages/foundry-module/src/direct/ownership.ts) (OW-04)
+- [x] Pushes (deltas, chat, map, combat) re-check ownership live; chat visibility follows the
+      player who owns the character, never a projecting GM's whispers —
+      [`projector.ts`](packages/foundry-module/src/direct/projector.ts) (tests PJ-22, PJ-23)
+- [x] Combat tracker on the glasses: hidden combatants left out, exact HP/AC only for friendly or
+      owned combatants — [`combat-reader.ts`](packages/foundry-module/src/readers/combat-reader.ts) (CMB-PRIV-1/2)
+- [x] Write tools bound to the paired actor: `move-token` only its own token, `drop-concentration`
+      only its concentration effect —
+      [`move-token.ts`](packages/foundry-module/src/write-path/handlers/move-token.ts), [`drop-concentration.ts`](packages/foundry-module/src/write-path/handlers/drop-concentration.ts)
+- [x] A QR expiring mid-rotation never deletes the rotated pairing; a lock-queued tab dials the
+      current room — [`projector.ts`](packages/foundry-module/src/direct/projector.ts) (tests PJ-27, PJ-28)
 - [x] No Foundry login / socket.io in the app bundle (CI Gate 10) — [`check-relay-origin.mjs`](scripts/check-relay-origin.mjs)
 - [x] Even Hub whitelist = relay origin only; camera photo decoded on the phone, never uploaded —
       [`app.json`](packages/g2-app/app.json), [`qr-scan.ts`](packages/g2-app/src/phone/qr-scan.ts)
 - [x] No secrets in the repo or bundles (`.env*`, `*.secret.json` ignored) — [`.gitignore`](.gitignore)
 - [ ] Private vulnerability reporting enabled on GitHub — [TODO.md](TODO.md)
 - [ ] Relay quota / abuse monitoring after deploy (gate G3) — [runbook](docs/runbook.md)
+- [x] Tailnet link refused off a tailnet on both sides (`*.ts.net`, `100.64.0.0/10`, loopback only) —
+      [`pairing.ts`](packages/shared-protocol/src/direct/pairing.ts) (`tailnet.test.ts` TN-04…TN-07, `app.test.ts`)
+- [x] Audit chat message has constant HTML; device-supplied invoke arguments live only in flags —
+      [`audit-log.ts`](packages/foundry-module/src/write-path/audit-log.ts) (`audit-log.test.ts`)
+- [x] An enemy's concentration (spell name) is left out of the glasses' combat tracker —
+      [`combat-reader.ts`](packages/foundry-module/src/readers/combat-reader.ts) (CMB-PRIV-3)
+- [x] Device key schema accepts exactly 32 bytes of base64url —
+      [`pairing.ts`](packages/shared-protocol/src/direct/pairing.ts) (`tailnet.test.ts`)
+- [x] Preview channel: `preview.yml` runs only for branches of this repository (label `preview`
+      or manual run), publishes a pre-release that is never `latest`, and `pages.yml` builds the
+      `preview` tag with read-only repository access — only maintainers can move that tag —
+      [`preview.yml`](.github/workflows/preview.yml), [`pages.yml`](.github/workflows/pages.yml)
+- [x] Tailnet hub: `pnpm start --mode hub` binds the relay to loopback and publishes it only inside
+      the tailnet (`tailscale serve`, never Funnel), on its own port, until the command exits —
+      [`wizard.sh`](scripts/wizard.sh)

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArtCache, type ArtImage, browserArtDecoder, rgbaToArt } from './image.js';
+import { ASSETS_MAX } from '../../direct/session.js';
+import { ART_CACHE_MAX, ArtCache, type ArtImage, browserArtDecoder, rgbaToArt } from './image.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -34,19 +35,32 @@ describe('ArtCache', () => {
     expect(console.warn).toHaveBeenCalledTimes(1);
   });
 
-  it('evicts the least recently used entries beyond 64', async () => {
+  it('evicts the least recently used entries beyond its capacity', async () => {
     const decode = vi.fn(async () => tiny);
     const cache = new ArtCache(decode, () => undefined);
     const req = (url: string) => ({ url, width: 1, height: 1, fit: 'stretch' as const });
-    for (let i = 0; i < 65; i++) cache.get(req(`u${i}`));
+    for (let i = 0; i <= ART_CACHE_MAX; i++) cache.get(req(`u${i}`));
     cache.get(req('u0'));
-    expect(decode).toHaveBeenCalledTimes(66);
+    expect(decode).toHaveBeenCalledTimes(ART_CACHE_MAX + 2);
     // A decode settling after its entry was evicted is dropped silently.
     const late = new ArtCache(async () => tiny, vi.fn());
-    for (let i = 0; i < 65; i++) late.get(req(`v${i}`));
+    for (let i = 0; i <= ART_CACHE_MAX; i++) late.get(req(`v${i}`));
     await Promise.resolve();
     await Promise.resolve();
-    expect(late.get(req('v64')).state).toBe('ready');
+    expect(late.get(req(`v${ART_CACHE_MAX}`)).state).toBe('ready');
+  });
+
+  it('regression: a scene with every picture the session keeps is decoded once, not on every render', () => {
+    expect(ART_CACHE_MAX).toBeGreaterThanOrEqual(ASSETS_MAX + 1);
+    const decode = vi.fn(async () => tiny);
+    const cache = new ArtCache(decode, () => undefined);
+    const req = (url: string) => ({ url, width: 1, height: 1, fit: 'stretch' as const });
+    // Background + one picture per asset, looked up in the same order by each render.
+    const render = () => {
+      for (let i = 0; i <= ASSETS_MAX; i++) cache.get(req(`asset${i}`));
+    };
+    for (let frame = 0; frame < 5; frame++) render();
+    expect(decode).toHaveBeenCalledTimes(ASSETS_MAX + 1);
   });
 });
 
