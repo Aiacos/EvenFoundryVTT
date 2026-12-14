@@ -1,5 +1,18 @@
 # @evf/shared-protocol
 
+## 0.5.0
+
+### Minor Changes
+
+- 075c5e8: Browser view of the HUD (ADR-0021): the app opened with `?view=1` draws sheet, map and menus in the page and takes ↑ ↓ Enter Esc as the R1 gestures; the pairing window offers «Apri la vista occhiali nel browser» (QR flow and tailnet link, where the view has its own room), so a browser tab and the glasses are connected at the same time. `?demo=…&view=1` shows the demo scenes without glasses.
+- 075c5e8: Tailnet link (ADR-0020 Amendment 1): when the relay setting is a Tailscale address, «Collega occhiali G2» shows a link `#relay=…&user=<Foundry user>` that never expires instead of the QR. Room and key derive from the hub and the user name on both sides; refused for any address outside a tailnet.
+
+### Patch Changes
+
+- dea350d: Projector review fixes. Privacy: the glasses' combat tracker leaves out hidden combatants and shows exact HP/AC only for friendly or owned ones; pushes stop as soon as the tab loses ownership; on a GM tab the glasses see the player's chat, never the GM's whispers; ownership follows Foundry's `testUserPermission` (an explicit lower level wins over an OWNER default). Write path: `move-token` keeps `actor_id` and moves only the paired actor's token, `drop-concentration` deletes only the concentration effect, a replayed `invoke` no longer resets the player's targets, pending template placements are bounded. Performance: the map is re-sent only when it changed (hooks of other scenes ignored), character snapshots are built only for projected actors, pictures encode 4 at a time and the hello push no longer stalls later requests. Races: a tab queued behind the projector lock dials the current room; a QR expiring mid-rotation no longer forgets the new pairing.
+- 8a0c69b: Security/robustness: the idempotency cache now outlives the envelope replay window (2 × 120 s), so a sealed `invoke` re-delivered by the relay can no longer run an action twice; `asset` data is capped so every sealed frame fits the relay's 1 MiB limit (an oversized scene picture used to get the projector ejected and re-sent in a loop) — oversized or failed pictures fall back to the schematic map and are retried after 60 s instead of never; picture cache 96 → 256.
+- 075c5e8: Review fixes: live chat lines reach the glasses' log; spell slots, resources, item uses and conditions update as they change; the tracker clears when the encounter ends; an enemy's concentration stays with the GM; audit messages keep device-supplied text out of their HTML; the pairing window no longer loops on a failing start and accepts an `https://` relay address; the menu cursor follows its entry; a roll request survives a reaction prompt; «Annulla» keeps a confirmed pairing; «Pausa» survives a phone unlock; stale updates are dropped; the map art cache holds a whole scene; device keys must be exactly 32 bytes.
+
 ## 0.4.3
 
 ### Patch Changes
